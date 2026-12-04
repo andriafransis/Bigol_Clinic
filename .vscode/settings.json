@@ -12,6 +12,7 @@
   "liveServer.settings.root": "/",
   "liveServer.settings.ignoreFiles": ["supabase/**", "tools/**", ".github/**"],
   "git.autofetch": true,
+  "task.allowAutomaticTasks": "on",
   "git.confirmSync": false,
   "git.enableSmartCommit": true,
   "search.exclude": { "**/node_modules": true }

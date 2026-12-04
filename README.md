@@ -53,18 +53,13 @@
 
 > مش محتاج تسطّب أي مكتبات — المشروع مالوش dependencies. محتاج بس [Node.js](https://nodejs.org) نسخة 18 أو أحدث.
 
-### الرفع على GitHub
-**أول مرة:**
-1. من أيقونة **Source Control** في VS Code ← **Publish to GitHub** (أو اربطه بالريبو الموجود: `git remote add origin https://github.com/USER/REPO.git`).
-2. على GitHub: **Settings → Pages → Build and deployment → Source: GitHub Actions**.
-3. بعد أول رفع، الموقع هيبقى على: `https://USER.github.io/REPO/`
-
-**كل مرة تعدّل:**
-1. اكتب رسالة في Source Control ← **Commit**.
-2. **Sync Changes** (أو `git push`).
-3. GitHub بيفحص المشروع وينشره لوحده خلال دقيقة (تقدر تتابع من تبويب **Actions**).
-
-قبل الرفع تقدر تشغّل `npm run check` يتأكد إن مفيش ملف ناقص أو كود فيه خطأ.
+### الرفع على GitHub (تلقائي)
+- أول ما تفتح الفولدر في VS Code، بيشتغل لوحده Task اسمه **Begol: رفع تلقائي على GitHub** (في تيرمينال منفصل).
+- كل ما تحفظ تعديل، خلال 30 ثانية: يفحص المشروع (`npm run check`) ← يعمل Commit باسم `Auto update` ← يرفع على GitHub.
+- لو فيه خطأ في الكود، **مش بيرفع** وبيقولك في التيرمينال.
+- لو الـ Task مشتغلش: `Ctrl+Shift+P` ← **Tasks: Run Task** ← **Begol: رفع تلقائي على GitHub**.
+- الموقع بيتنشر من GitHub Pages (Settings → Pages → Deploy from a branch → `main` / root) على:
+  `https://andriafransis.github.io/HabashiEyeSystem2/`
 
 ### مهم: رابط الموقع في Supabase
 بعد النشر، من Supabase: **Authentication → URL Configuration** حط رابط GitHub Pages في **Site URL**.
@@ -98,8 +93,7 @@
 ├── js/pages/*.js                                ← منطق كل شاشة
 ├── manifest.webmanifest, sw.js, assets/icons/   ← تطبيق الموبايل (PWA)
 ├── supabase/migrations/                         ← تحديثات قاعدة البيانات
-├── tools/                                       ← سيرفر التشغيل المحلي والفحص
-└── .github/workflows/deploy.yml                 ← النشر التلقائي على GitHub Pages
+└── tools/                                       ← سيرفر التشغيل المحلي، الفحص، والرفع التلقائي
 ```
 
 ### تعديلات شائعة

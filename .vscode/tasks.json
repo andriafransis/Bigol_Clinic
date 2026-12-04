@@ -2,12 +2,30 @@
   "version": "2.0.0",
   "tasks": [
     {
+      "label": "Begol: رفع تلقائي على GitHub",
+      "type": "shell",
+      "command": "powershell -NoProfile -ExecutionPolicy Bypass -File tools/auto-push.ps1",
+      "isBackground": true,
+      "problemMatcher": [],
+      "runOptions": {
+        "runOn": "folderOpen"
+      },
+      "presentation": {
+        "reveal": "always",
+        "panel": "dedicated",
+        "focus": false
+      }
+    },
+    {
       "label": "Begol: تشغيل السيرفر المحلي",
       "type": "shell",
       "command": "npm run dev",
       "isBackground": true,
       "problemMatcher": [],
-      "group": { "kind": "build", "isDefault": true }
+      "group": {
+        "kind": "build",
+        "isDefault": true
+      }
     },
     {
       "label": "Begol: فحص المشروع قبل الرفع",

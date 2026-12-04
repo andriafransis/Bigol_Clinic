@@ -11,7 +11,7 @@ import { join, resolve, extname } from 'node:path';
 import { execFileSync } from 'node:child_process';
 
 const ROOT = resolve(new URL('..', import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1'));
-const SKIP = new Set(['.git', 'node_modules', '.vscode', '.github']);
+const SKIP = new Set(['.git', 'node_modules', '.vscode', '.github', '_site']);
 let errors = 0;
 const fail = (m) => { errors++; console.error('  ✗ ' + m); };
 
