@@ -1,0 +1,18 @@
+{
+  "editor.tabSize": 2,
+  "editor.formatOnSave": false,
+  "editor.unicodeHighlight.ambiguousCharacters": false,
+  "editor.unicodeHighlight.invisibleCharacters": false,
+  "files.encoding": "utf8",
+  "files.eol": "\n",
+  "files.insertFinalNewline": true,
+  "files.trimTrailingWhitespace": true,
+  "files.associations": { "*.webmanifest": "json" },
+  "liveServer.settings.port": 5173,
+  "liveServer.settings.root": "/",
+  "liveServer.settings.ignoreFiles": ["supabase/**", "tools/**", ".github/**"],
+  "git.autofetch": true,
+  "git.confirmSync": false,
+  "git.enableSmartCommit": true,
+  "search.exclude": { "**/node_modules": true }
+}

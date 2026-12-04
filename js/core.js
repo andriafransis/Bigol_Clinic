@@ -1,0 +1,603 @@
+/**
+ * Begol Eye System — shared core (auth, shell, data helpers, UI kit).
+ * Loaded on every screen after config.js and supabase-js.
+ */
+(function () {
+  'use strict';
+
+  const C = window.BEGOL_CONFIG;
+  const B = (window.B = { config: C, user: null });
+
+  // ------------------------------------------------------------------
+  // Icons (inline SVG, stroke style) — no external icon font needed
+  // ------------------------------------------------------------------
+  const ICONS = {
+    search: '<circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>',
+    plus: '<path d="M5 12h14"/><path d="M12 5v14"/>',
+    x: '<path d="M18 6 6 18"/><path d="m6 6 12 12"/>',
+    check: '<path d="M20 6 9 17l-5-5"/>',
+    'check-circle': '<circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/>',
+    users: '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>',
+    user: '<path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/>',
+    'user-plus': '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M19 8v6"/><path d="M22 11h-6"/>',
+    stethoscope: '<path d="M11 2v2"/><path d="M5 2v2"/><path d="M5 3H4a2 2 0 0 0-2 2v4a6 6 0 0 0 12 0V5a2 2 0 0 0-2-2h-1"/><path d="M8 15a6 6 0 0 0 12 0v-3"/><circle cx="20" cy="10" r="2"/>',
+    eye: '<path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/>',
+    scan: '<path d="M3 7V5a2 2 0 0 1 2-2h2"/><path d="M17 3h2a2 2 0 0 1 2 2v2"/><path d="M21 17v2a2 2 0 0 1-2 2h-2"/><path d="M7 21H5a2 2 0 0 1-2-2v-2"/><circle cx="12" cy="12" r="3.5"/><path d="M7 12h1.5"/><path d="M15.5 12H17"/>',
+    zap: '<path d="M13 2 3 14h9l-1 8 10-12h-9l1-8z"/>',
+    scalpel: '<path d="M3 21 12 12"/><path d="M12.5 11.5 20 4l.6 3.6L14 14z"/>',
+    droplet: '<path d="M12 22a7 7 0 0 0 7-7c0-2-1-3.9-3-5.5s-3.5-4-4-6.5c-.5 2.5-2 4.9-4 6.5C6 11.1 5 13 5 15a7 7 0 0 0 7 7z"/>',
+    phone: '<path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.13.96.36 1.9.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.91.34 1.85.57 2.81.7A2 2 0 0 1 22 16.92z"/>',
+    tv: '<rect width="20" height="15" x="2" y="7" rx="2"/><path d="m17 2-5 5-5-5"/>',
+    shield: '<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>',
+    logout: '<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="m16 17 5-5-5-5"/><path d="M21 12H9"/>',
+    save: '<path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><path d="M17 21v-8H7v8"/><path d="M7 3v5h8"/>',
+    edit: '<path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/>',
+    trash: '<path d="M3 6h18"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>',
+    printer: '<path d="M6 9V2h12v7"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect width="12" height="8" x="6" y="14"/>',
+    file: '<path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z"/><path d="M14 2v6h6"/><path d="M16 13H8"/><path d="M16 17H8"/><path d="M10 9H8"/>',
+    paperclip: '<path d="m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l8.57-8.57A4 4 0 1 1 18 8.84l-8.59 8.57a2 2 0 0 1-2.83-2.83l8.49-8.48"/>',
+    camera: '<path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3"/>',
+    upload: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m17 8-5-5-5 5"/><path d="M12 3v12"/>',
+    download: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/><path d="M12 15V3"/>',
+    refresh: '<path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/>',
+    alert: '<path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"/><path d="M12 9v4"/><path d="M12 17h.01"/>',
+    info: '<circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/>',
+    clock: '<circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/>',
+    calendar: '<rect width="18" height="18" x="3" y="4" rx="2"/><path d="M16 2v4"/><path d="M8 2v4"/><path d="M3 10h18"/>',
+    ticket: '<path d="M2 9a3 3 0 0 1 0 6v2a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-2a3 3 0 0 1 0-6V7a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2Z"/><path d="M13 5v2"/><path d="M13 17v2"/><path d="M13 11v2"/>',
+    pill: '<path d="m10.5 20.5 10-10a4.95 4.95 0 1 0-7-7l-10 10a4.95 4.95 0 1 0 7 7Z"/><path d="m8.5 8.5 7 7"/>',
+    glasses: '<circle cx="6" cy="15" r="4"/><circle cx="18" cy="15" r="4"/><path d="M14 15a2 2 0 0 0-2-1 2 2 0 0 0-2 1"/><path d="M2.5 13 5 7c.7-1.3 1.4-2 3-2"/><path d="M21.5 13 19 7c-.7-1.3-1.5-2-3-2"/>',
+    merge: '<circle cx="18" cy="18" r="3"/><circle cx="6" cy="6" r="3"/><path d="M6 21V9a9 9 0 0 0 9 9"/>',
+    menu: '<path d="M4 6h16"/><path d="M4 12h16"/><path d="M4 18h16"/>',
+    list: '<path d="M8 6h13"/><path d="M8 12h13"/><path d="M8 18h13"/><path d="M3 6h.01"/><path d="M3 12h.01"/><path d="M3 18h.01"/>',
+    clipboard: '<rect width="8" height="4" x="8" y="2" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><path d="M12 11h4"/><path d="M12 16h4"/><path d="M8 11h.01"/><path d="M8 16h.01"/>',
+    building: '<rect width="16" height="20" x="4" y="2" rx="2"/><path d="M9 22v-4h6v4"/><path d="M8 6h.01"/><path d="M16 6h.01"/><path d="M12 6h.01"/><path d="M12 10h.01"/><path d="M12 14h.01"/><path d="M16 10h.01"/><path d="M16 14h.01"/><path d="M8 10h.01"/><path d="M8 14h.01"/>',
+    flask: '<path d="M9 3h6"/><path d="M10 9V3"/><path d="M14 9V3"/><path d="M10 9 4.5 18.5A2 2 0 0 0 6.2 21.5h11.6a2 2 0 0 0 1.7-3L14 9"/><path d="M7 15h10"/>',
+    send: '<path d="m22 2-7 20-4-9-9-4Z"/><path d="M22 2 11 13"/>',
+    undo: '<path d="M3 7v6h6"/><path d="M21 17a9 9 0 0 0-9-9 9 9 0 0 0-6 2.3L3 13"/>',
+    play: '<polygon points="6 3 20 12 6 21 6 3"/>',
+    stop: '<rect width="14" height="14" x="5" y="5" rx="2"/>',
+    receipt: '<path d="M4 2v20l2-1 2 1 2-1 2 1 2-1 2 1 2-1 2 1V2l-2 1-2-1-2 1-2-1-2 1-2-1-2 1Z"/><path d="M16 8h-6a2 2 0 1 0 0 4h4a2 2 0 1 1 0 4H8"/><path d="M12 17.5v-11"/>',
+    key: '<circle cx="7.5" cy="15.5" r="5.5"/><path d="m21 2-9.6 9.6"/><path d="m15.5 7.5 3 3L22 7l-3-3"/>',
+    activity: '<path d="M22 12h-4l-3 9L9 3l-3 9H2"/>',
+    maximize: '<path d="M8 3H5a2 2 0 0 0-2 2v3"/><path d="M21 8V5a2 2 0 0 0-2-2h-3"/><path d="M3 16v3a2 2 0 0 0 2 2h3"/><path d="M16 21h3a2 2 0 0 0 2-2v-3"/>',
+    archive: '<rect width="20" height="5" x="2" y="3" rx="1"/><path d="M4 8v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8"/><path d="M10 12h4"/>',
+    image: '<rect width="18" height="18" x="3" y="3" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.09-3.09a2 2 0 0 0-2.82 0L6 21"/>',
+    'arrow-left': '<path d="m12 19-7-7 7-7"/><path d="M19 12H5"/>',
+    smartphone: '<rect width="14" height="20" x="5" y="2" rx="2"/><path d="M12 18h.01"/>',
+    wifi_off: '<path d="M12 20h.01"/><path d="M8.5 16.43a5 5 0 0 1 7 0"/><path d="M2 2l20 20"/><path d="M5 12.86a10 10 0 0 1 5.17-2.69"/><path d="M19 12.86a10 10 0 0 0-2-1.41"/>'
+  };
+
+  B.icon = function (name, cls) {
+    return `<svg class="${cls || ''}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[name] || ''}</svg>`;
+  };
+
+  /** Prepends the icon named in data-i to every element (runs once per element). */
+  B.decorate = function (root) {
+    B.$$('[data-i]', root).forEach((el) => {
+      if (el.dataset.iDone) return;
+      el.dataset.iDone = '1';
+      el.insertAdjacentHTML('afterbegin', B.icon(el.dataset.i));
+    });
+  };
+  document.addEventListener('DOMContentLoaded', () => B.decorate());
+
+  B.iris = function (cls) {
+    return `<svg class="iris-mark ${cls || ''}" viewBox="0 0 64 64" aria-hidden="true">
+      <circle class="ring-1" cx="32" cy="32" r="29"/>
+      <circle class="ring-2" cx="32" cy="32" r="19"/>
+      <circle class="pupil" cx="32" cy="32" r="9"/>
+      <circle class="glint" cx="35.5" cy="28.5" r="2.6"/></svg>`;
+  };
+
+  // ------------------------------------------------------------------
+  // Small utilities
+  // ------------------------------------------------------------------
+  B.$ = (sel, root) => (root || document).querySelector(sel);
+  B.$$ = (sel, root) => Array.from((root || document).querySelectorAll(sel));
+
+  B.esc = function (v) {
+    if (v === null || v === undefined) return '';
+    return String(v).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  };
+
+  B.debounce = function (fn, ms) {
+    let t;
+    return function (...args) { clearTimeout(t); t = setTimeout(() => fn.apply(this, args), ms || 250); };
+  };
+
+  B.today = function () {
+    return new Intl.DateTimeFormat('en-CA', { timeZone: C.timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+  };
+
+  B.fmtDate = function (d) {
+    if (!d) return '—';
+    const date = typeof d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d) ? new Date(d + 'T12:00:00') : new Date(d);
+    if (isNaN(date)) return '—';
+    return date.toLocaleDateString('ar-EG-u-nu-latn', { timeZone: C.timeZone, year: 'numeric', month: 'short', day: 'numeric' });
+  };
+  B.fmtTime = function (d) {
+    if (!d) return '—';
+    const date = new Date(d);
+    if (isNaN(date)) return '—';
+    return date.toLocaleTimeString('ar-EG-u-nu-latn', { timeZone: C.timeZone, hour: 'numeric', minute: '2-digit' });
+  };
+  B.fmtDateTime = (d) => (d ? `${B.fmtDate(d)} ${B.fmtTime(d)}` : '—');
+  B.fmtSlot = function (hhmm) {
+    const [h, m] = String(hhmm).split(':').map(Number);
+    const ampm = h >= 12 ? 'م' : 'ص';
+    const h12 = ((h + 11) % 12) + 1;
+    return `${h12}:${String(m).padStart(2, '0')} ${ampm}`;
+  };
+  B.minutesSince = function (d) {
+    if (!d) return null;
+    return Math.max(0, Math.round((Date.now() - new Date(d).getTime()) / 60000));
+  };
+  B.money = function (n) {
+    const v = Number(n || 0);
+    return `${v.toLocaleString('en-US', { maximumFractionDigits: 2 })} ${C.currency}`;
+  };
+  B.initials = function (name) {
+    const parts = String(name || '').trim().split(/\s+/).filter(Boolean);
+    return (parts[0] || '؟').charAt(0) + (parts[1] ? parts[1].charAt(0) : '');
+  };
+  B.avatarHtml = function (name, photo, cls) {
+    return photo
+      ? `<span class="avatar ${cls || ''}"><img src="${B.esc(photo)}" alt=""></span>`
+      : `<span class="avatar ${cls || ''}">${B.esc(B.initials(name))}</span>`;
+  };
+
+  B.eyeChip = function (text) {
+    if (!text) return '';
+    const t = String(text).toUpperCase();
+    let cls = 'chip';
+    if (t.includes('OU') || t.includes('BOTH') || text.includes('العينين') || text.includes('كلتا')) cls += ' chip-ou';
+    else if (t.includes('OD') || text.includes('اليمنى')) cls += ' chip-od';
+    else if (t.includes('OS') || text.includes('اليسرى')) cls += ' chip-os';
+    return `<span class="${cls}">${B.icon('eye')}${B.esc(text)}</span>`;
+  };
+
+  B.STATUS = {
+    Waiting:         { label: 'في الانتظار',     chip: 'chip-iris',  lens: '',      step: 1 },
+    DilationOrdered: { label: 'مطلوب توسيع',     chip: 'chip-amber', lens: 'amber', step: 2 },
+    Dilating:        { label: 'جاري التوسيع',    chip: 'chip-amber', lens: 'amber', step: 3 },
+    DilationReady:   { label: 'جاهز للكشف',      chip: 'chip-green', lens: 'green', step: 4 },
+    Finished:        { label: 'تم',              chip: '',           lens: 'muted', step: 5 }
+  };
+  B.statusChip = function (s) {
+    const st = B.STATUS[s] || { label: s || '—', chip: '' };
+    return `<span class="chip ${st.chip}"><span class="dot"></span>${B.esc(st.label)}</span>`;
+  };
+
+  // ------------------------------------------------------------------
+  // Supabase client + error handling
+  // ------------------------------------------------------------------
+  if (!window.supabase || !window.supabase.createClient) {
+    document.addEventListener('DOMContentLoaded', () => {
+      document.body.innerHTML = '<div class="empty" style="padding:80px 20px"><div class="e-title">تعذر تحميل مكتبة الاتصال بقاعدة البيانات</div><p>تأكد من الاتصال بالإنترنت ثم أعد تحميل الصفحة.</p></div>';
+    });
+    return;
+  }
+  B.db = window.supabase.createClient(C.supabaseUrl, C.supabaseKey, {
+    auth: { persistSession: true, autoRefreshToken: true, storageKey: 'begol-auth' }
+  });
+
+  B.errMsg = function (err) {
+    if (!err) return 'حدث خطأ غير معروف';
+    const m = String(err.message || err.error_description || err || '');
+    const code = err.code || '';
+    if (/Failed to fetch|NetworkError|Load failed|network/i.test(m)) return 'تعذر الاتصال بالخادم. تحقق من الإنترنت وحاول مرة أخرى.';
+    if (/Invalid login credentials/i.test(m)) return 'اسم المستخدم أو كلمة المرور غير صحيحة.';
+    if (/banned/i.test(m)) return 'هذا الحساب موقوف. تواصل مع مدير النظام.';
+    if (code === '42501' && /[؀-ۿ]/.test(m)) return m;
+    if (code === '42501' || /row-level security|permission denied/i.test(m)) return 'ليس لديك صلاحية لتنفيذ هذه العملية.';
+    if (code === '23505' || /duplicate key/i.test(m)) return 'هذا السجل موجود بالفعل (بيانات مكررة).';
+    if (code === '23503') return 'لا يمكن تنفيذ العملية لارتباط هذا السجل ببيانات أخرى.';
+    if (/JWT expired/i.test(m)) return 'انتهت الجلسة. سجّل الدخول مرة أخرى.';
+    return m || 'حدث خطأ غير متوقع';
+  };
+
+  /** Await a supabase query and return data, throwing a readable error. */
+  B.q = async function (query) {
+    const { data, error, count } = await query;
+    if (error) {
+      console.error('[Begol]', error);
+      const e = new Error(B.errMsg(error));
+      e.raw = error;
+      throw e;
+    }
+    return count !== undefined && count !== null && data === null ? count : data;
+  };
+  B.rpc = (fn, args) => B.q(B.db.rpc(fn, args || {}));
+
+  /** Run an async action with a busy button and toast on failure. */
+  B.run = async function (btn, fn, okMsg) {
+    if (btn) { btn.classList.add('is-busy'); btn.setAttribute('aria-busy', 'true'); }
+    try {
+      const res = await fn();
+      if (okMsg) B.toast(okMsg, 'success');
+      return res;
+    } catch (err) {
+      console.error(err);
+      B.toast(err.message || B.errMsg(err), 'error');
+      return undefined;
+    } finally {
+      if (btn) { btn.classList.remove('is-busy'); btn.removeAttribute('aria-busy'); }
+    }
+  };
+
+  // ------------------------------------------------------------------
+  // Toasts & dialogs
+  // ------------------------------------------------------------------
+  function toastHost() {
+    let host = B.$('.toasts');
+    if (!host) {
+      host = document.createElement('div');
+      host.className = 'toasts';
+      host.setAttribute('role', 'status');
+      host.setAttribute('aria-live', 'polite');
+      document.body.appendChild(host);
+    }
+    return host;
+  }
+  B.toast = function (msg, type) {
+    type = type || 'success';
+    const icon = { success: 'check-circle', error: 'alert', warn: 'alert', info: 'info' }[type] || 'info';
+    const el = document.createElement('div');
+    el.className = `toast ${type}`;
+    el.innerHTML = `${B.icon(icon)}<div>${B.esc(msg)}</div>`;
+    toastHost().appendChild(el);
+    const ttl = type === 'error' ? 6500 : 3600;
+    setTimeout(() => { el.classList.add('out'); setTimeout(() => el.remove(), 250); }, ttl);
+  };
+
+  B.flash = (msg, type) => sessionStorage.setItem('begol-flash', JSON.stringify({ msg, type: type || 'info' }));
+
+  B.modal = function (id) {
+    const d = document.getElementById(id);
+    if (!d) return { open() {}, close() {} };
+    if (!d.dataset.wired) {
+      d.dataset.wired = '1';
+      d.addEventListener('click', (e) => {
+        if (e.target === d) d.close();
+        if (e.target.closest('[data-close]')) d.close();
+      });
+    }
+    return { el: d, open: () => d.showModal(), close: () => d.close() };
+  };
+
+  B.confirm = function (message, opts) {
+    opts = opts || {};
+    return new Promise((resolve) => {
+      const d = document.createElement('dialog');
+      d.className = 'modal narrow';
+      d.innerHTML = `
+        <div class="modal-head"><div class="modal-title">${B.esc(opts.title || 'تأكيد')}</div></div>
+        <div class="modal-body"><p style="white-space:pre-line">${B.esc(message)}</p></div>
+        <div class="modal-foot">
+          <button class="btn" data-v="0">${B.esc(opts.cancelText || 'إلغاء')}</button>
+          <button class="btn ${opts.danger ? 'btn-danger-solid' : 'btn-primary'}" data-v="1">${B.esc(opts.okText || 'تأكيد')}</button>
+        </div>`;
+      document.body.appendChild(d);
+      const done = (v) => { d.close(); d.remove(); resolve(v); };
+      d.addEventListener('click', (e) => {
+        const b = e.target.closest('[data-v]');
+        if (b) done(b.dataset.v === '1');
+        else if (e.target === d) done(false);
+      });
+      d.addEventListener('cancel', (e) => { e.preventDefault(); done(false); });
+      d.showModal();
+      d.querySelector('[data-v="1"]').focus();
+    });
+  };
+
+  // ------------------------------------------------------------------
+  // Printing (hidden iframe + clinic letterhead)
+  // ------------------------------------------------------------------
+  const PRINT_CSS = `
+    @page { size: A4; margin: 14mm; }
+    * { box-sizing: border-box; }
+    body { font-family: "IBM Plex Sans Arabic", "Segoe UI", Tahoma, sans-serif; color: #13263A; margin: 0; font-size: 13.5px; line-height: 1.7; }
+    .lh { display: flex; align-items: center; gap: 14px; border-bottom: 2px solid #0B2239; padding-bottom: 12px; margin-bottom: 16px; }
+    .lh svg { width: 46px; height: 46px; color: #0E7C86; }
+    .lh .c-name { font-size: 20px; font-weight: 700; color: #0B2239; }
+    .lh .c-sub { font-size: 12px; color: #5E6F80; }
+    .lh .doc { margin-inline-start: auto; text-align: end; }
+    .lh .doc-ar { font-size: 16px; font-weight: 700; color: #0B2239; }
+    .lh .doc-en { font-size: 11px; color: #5E6F80; letter-spacing: .04em; }
+    .meta { display: grid; grid-template-columns: repeat(2, 1fr); gap: 4px 20px; padding: 10px 14px; background: #F3F6F8; border-radius: 8px; margin-bottom: 14px; }
+    .meta b { color: #5E6F80; font-weight: 600; }
+    .box { border: 1px solid #DCE4EA; border-radius: 8px; padding: 12px 14px; margin-bottom: 12px; }
+    .box h4 { margin: 0 0 6px; font-size: 13px; color: #0E7C86; }
+    .pre { white-space: pre-wrap; }
+    table { width: 100%; border-collapse: collapse; margin: 6px 0 12px; }
+    th, td { border: 1px solid #DCE4EA; padding: 7px 9px; text-align: center; }
+    th { background: #F3F6F8; font-weight: 600; }
+    .od { color: #2563A8; } .os { color: #B83A3A; }
+    .rx { font-size: 30px; font-weight: 700; color: #0E7C86; font-family: serif; margin: 4px 0; }
+    .med { padding: 8px 0; border-bottom: 1px dashed #DCE4EA; }
+    .med b { font-size: 15px; }
+    .sign { display: flex; justify-content: space-between; margin-top: 46px; padding-top: 8px; }
+    .sign div { border-top: 1px solid #8A99A8; padding-top: 6px; min-width: 200px; text-align: center; color: #5E6F80; }
+    .foot { margin-top: 26px; text-align: center; font-size: 10.5px; color: #8A99A8; }
+    .ltr { direction: ltr; unicode-bidi: isolate; display: inline-block; }
+    /* thermal ticket */
+    body.ticket { width: 76mm; font-size: 12px; }
+    body.ticket .t-head { text-align: center; border-bottom: 1px dashed #000; padding-bottom: 6px; }
+    body.ticket .t-num { border: 2px solid #000; border-radius: 10px; text-align: center; margin: 8px 0; padding: 4px; }
+    body.ticket .t-num div:last-child { font-size: 42px; font-weight: 800; line-height: 1.1; }
+    body.ticket .t-row { display: flex; justify-content: space-between; gap: 8px; border-bottom: 1px dotted #999; padding: 3px 0; }
+    body.ticket .t-foot { text-align: center; border-top: 1px dashed #000; margin-top: 8px; padding-top: 6px; font-size: 11px; }`;
+
+  B.letterhead = function (titleAr, titleEn) {
+    return `<div class="lh">${B.iris()}
+      <div><div class="c-name">${B.esc(C.clinicName)}</div><div class="c-sub">${B.esc(C.clinicNameEn)}</div></div>
+      <div class="doc"><div class="doc-ar">${B.esc(titleAr || '')}</div><div class="doc-en">${B.esc(titleEn || '')}</div></div></div>`;
+  };
+
+  B.print = function (bodyHtml, opts) {
+    opts = opts || {};
+    const f = document.createElement('iframe');
+    f.setAttribute('aria-hidden', 'true');
+    f.style.cssText = 'position:fixed;width:0;height:0;border:0;inset-inline-start:-9999px;';
+    document.body.appendChild(f);
+    const pageCss = opts.ticket ? '@page { size: 80mm auto; margin: 2mm; }' : '';
+    const doc = f.contentDocument;
+    doc.open();
+    doc.write(`<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><title>${B.esc(opts.title || C.clinicName)}</title>
+      <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;600;700&display=swap">
+      <style>${PRINT_CSS}${pageCss} .iris-mark .ring-1{fill:none;stroke:currentColor;stroke-width:2.4;opacity:.55}.iris-mark .ring-2{fill:none;stroke:currentColor;stroke-width:6}.iris-mark .pupil{fill:currentColor}.iris-mark .glint{fill:#fff}</style>
+      </head><body class="${opts.ticket ? 'ticket' : ''}">${bodyHtml}</body></html>`);
+    doc.close();
+    const go = () => {
+      try { f.contentWindow.focus(); f.contentWindow.print(); } catch (e) { console.error(e); }
+      setTimeout(() => f.remove(), 2000);
+    };
+    if (doc.fonts && doc.fonts.ready) Promise.race([doc.fonts.ready, new Promise((r) => setTimeout(r, 1200))]).then(go);
+    else setTimeout(go, 400);
+  };
+
+  // ------------------------------------------------------------------
+  // Images (patient photo / scanned documents)
+  // ------------------------------------------------------------------
+  B.downscaleImage = function (fileOrDataUrl, maxSide, quality) {
+    maxSide = maxSide || 480;
+    quality = quality || 0.82;
+    return new Promise((resolve, reject) => {
+      const img = new Image();
+      img.onload = () => {
+        const scale = Math.min(1, maxSide / Math.max(img.width, img.height));
+        const c = document.createElement('canvas');
+        c.width = Math.round(img.width * scale);
+        c.height = Math.round(img.height * scale);
+        c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+        resolve(c.toDataURL('image/jpeg', quality));
+      };
+      img.onerror = () => reject(new Error('تعذر قراءة الصورة'));
+      if (typeof fileOrDataUrl === 'string') img.src = fileOrDataUrl;
+      else {
+        const r = new FileReader();
+        r.onload = () => (img.src = r.result);
+        r.onerror = () => reject(new Error('تعذر قراءة الملف'));
+        r.readAsDataURL(fileOrDataUrl);
+      }
+    });
+  };
+  B.dataUrlToBlob = async (dataUrl) => (await fetch(dataUrl)).blob();
+
+  /** Adds row.patient = {PatientID, FullName, ...} to every row that has PatientID. */
+  B.attachPatients = async function (rows, cols) {
+    const ids = [...new Set((rows || []).map((r) => r.PatientID).filter(Boolean))];
+    const map = {};
+    if (ids.length) {
+      const pts = await B.q(B.db.from('Patients')
+        .select(cols || 'PatientID,FullName,Mobile1,NationalID,Age,Gender,InsuranceType,InsuranceCompany')
+        .in('PatientID', ids));
+      (pts || []).forEach((p) => (map[p.PatientID] = p));
+    }
+    (rows || []).forEach((r) => (r.patient = map[r.PatientID] || { PatientID: r.PatientID, FullName: 'ملف #' + r.PatientID }));
+    return rows || [];
+  };
+
+  /** Egyptian national ID → { birthDate, gender, age } or null */
+  B.parseNationalId = function (nid) {
+    const s = String(nid || '').replace(/\D/g, '');
+    if (s.length !== 14) return null;
+    const century = { 2: 1900, 3: 2000 }[s[0]];
+    if (!century) return null;
+    const y = century + Number(s.slice(1, 3)), m = Number(s.slice(3, 5)), d = Number(s.slice(5, 7));
+    const dt = new Date(Date.UTC(y, m - 1, d));
+    if (dt.getUTCMonth() !== m - 1 || dt.getUTCDate() !== d) return null;
+    const now = new Date();
+    let age = now.getFullYear() - y;
+    if (now.getMonth() + 1 < m || (now.getMonth() + 1 === m && now.getDate() < d)) age--;
+    return { birthDate: `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`, gender: Number(s[12]) % 2 ? 'ذكر' : 'أنثى', age };
+  };
+
+  // ------------------------------------------------------------------
+  // Live updates: Supabase Realtime + polling fallback
+  // ------------------------------------------------------------------
+  B.live = function (table, onChange, everyMs) {
+    const fire = B.debounce(onChange, 400);
+    let channel = null;
+    try {
+      channel = B.db
+        .channel('live-' + table + '-' + Math.random().toString(36).slice(2, 7))
+        .on('postgres_changes', { event: '*', schema: 'public', table }, fire)
+        .subscribe();
+    } catch (e) { console.warn('realtime unavailable', e); }
+    const timer = setInterval(() => { if (!document.hidden) onChange(); }, everyMs || 20000);
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) fire(); });
+    return () => { clearInterval(timer); if (channel) B.db.removeChannel(channel); };
+  };
+
+  // ------------------------------------------------------------------
+  // Screens, permissions and the app shell
+  // ------------------------------------------------------------------
+  B.SCREENS = [
+    { id: 'reception',  href: 'reception.html',  label: 'الاستقبال',     icon: 'users' },
+    { id: 'doctor',     href: 'doctor.html',     label: 'العيادة',        icon: 'stethoscope' },
+    { id: 'dilation',   href: 'dilation.html',   label: 'القطرات',        icon: 'droplet' },
+    { id: 'callcenter', href: 'callcenter.html', label: 'الكول سنتر',     icon: 'phone' },
+    { id: 'queue',      href: 'queue.html',      label: 'شاشة الانتظار',  icon: 'tv', open: true },
+    { id: 'admin',      href: 'admin.html',      label: 'الإدارة',        icon: 'shield' }
+  ];
+
+  B.can = function (screen) {
+    const u = B.user;
+    if (!u) return false;
+    const s = B.SCREENS.find((x) => x.id === screen);
+    if (s && s.open) return true;
+    if (u.IsAdmin) return true;
+    const list = String(u.AllowedScreens || '').toLowerCase().replace(/\s/g, '').split(',');
+    return list.includes('all') || list.includes(screen);
+  };
+
+  B.homeFor = function (u) {
+    const prev = B.user;
+    B.user = u;
+    const order = u && u.IsAdmin ? ['admin', 'reception', 'doctor'] : ['doctor', 'reception', 'callcenter', 'dilation', 'queue'];
+    const id = order.find((s) => B.can(s)) || 'queue';
+    B.user = prev;
+    return (B.SCREENS.find((s) => s.id === id) || {}).href || 'queue.html';
+  };
+
+  B.signOut = async function () {
+    try { await B.db.auth.signOut(); } catch (e) { /* ignore */ }
+    location.replace('index.html');
+  };
+
+  function splash() {
+    const s = document.createElement('div');
+    s.className = 'splash';
+    s.innerHTML = B.iris();
+    s.style.color = '#5FD0D6';
+    document.body.appendChild(s);
+    return s;
+  }
+
+  function renderShell(screen, opts) {
+    const page = B.$('main.page');
+    const u = B.user;
+    const allowed = B.SCREENS.filter((s) => B.can(s.id));
+    const nav = allowed.map((s) =>
+      `<a class="nav-link ${s.id === screen ? 'active' : ''}" href="${s.href}" ${s.id === screen ? 'aria-current="page"' : ''}>${B.icon(s.icon)}<span>${s.label}</span></a>`).join('');
+    const bottom = allowed.filter((s) => s.id !== 'queue').slice(0, 5).map((s) =>
+      `<a class="${s.id === screen ? 'active' : ''}" href="${s.href}">${B.icon(s.icon)}<span>${s.label}</span></a>`).join('');
+    const current = B.SCREENS.find((s) => s.id === screen) || { label: opts.title || '' };
+
+    const app = document.createElement('div');
+    app.className = 'app';
+    app.innerHTML = `
+      <aside class="sidebar" aria-label="القائمة الرئيسية">
+        <a class="brand" href="${B.homeFor(u)}">${B.iris()}
+          <span><span class="brand-name">${B.esc(C.systemName)}</span><br><span class="brand-sub">${B.esc(C.clinicName)}</span></span></a>
+        <nav class="nav">${nav}</nav>
+        <div class="sidebar-foot">
+          <button class="btn btn-sm install-btn" data-install hidden>${B.icon('download')}تثبيت التطبيق على الجهاز</button>
+          <div class="user-card">
+            <span class="avatar">${B.esc(B.initials(u.FullName))}</span>
+            <div style="min-width:0"><div class="u-name">${B.esc(u.FullName)}</div><div class="u-role">${B.esc(roleLabel(u.RoleName))}</div></div>
+            <button class="btn-icon" data-logout title="تسجيل الخروج" aria-label="تسجيل الخروج">${B.icon('logout')}</button>
+          </div>
+          <div class="credit">تطوير وبرمجة <b>${B.esc(C.developer)}</b></div>
+        </div>
+      </aside>
+      <div class="main">
+        <header class="topbar">${B.iris()}
+          <div><div class="t-title">${B.esc(current.label)}</div><div class="t-sub">${B.esc(u.FullName)}</div></div>
+          <button class="btn-icon" data-install hidden aria-label="تثبيت التطبيق">${B.icon('download')}</button>
+          <button class="btn-icon" data-logout aria-label="تسجيل الخروج">${B.icon('logout')}</button>
+        </header>
+      </div>
+      <nav class="bottom-nav" aria-label="التنقل">${bottom}</nav>`;
+    document.body.insertBefore(app, document.body.firstChild);
+    app.querySelector('.main').appendChild(page);
+    B.$$('[data-logout]').forEach((b) => b.addEventListener('click', async () => {
+      if (await B.confirm('هل تريد تسجيل الخروج من النظام؟', { title: 'تسجيل الخروج', okText: 'خروج' })) B.signOut();
+    }));
+    wireInstall();
+  }
+
+  function roleLabel(r) {
+    return ({ Admin: 'مدير النظام', Consultant: 'استشاري', Specialist: 'أخصائي', Resident: 'طبيب نائب',
+              Reception: 'الاستقبال', CallCenter: 'الكول سنتر', Dilation: 'التمريض' })[r] || r || 'موظف';
+  }
+  B.roleLabel = roleLabel;
+
+  /**
+   * Every protected screen calls: const me = await B.boot('reception');
+   * Resolves with the logged-in profile, or redirects to the login page.
+   */
+  B.boot = async function (screen, opts) {
+    opts = opts || {};
+    document.body.classList.add('booting');
+    const s = splash();
+    try {
+      const { data } = await B.db.auth.getSession();
+      if (!data.session) {
+        location.replace('index.html?next=' + encodeURIComponent(location.pathname.split('/').pop() || ''));
+        return new Promise(() => {});
+      }
+      const me = await B.rpc('app_me');
+      if (!me) {
+        B.flash('حسابك غير مفعّل أو غير مرتبط بالنظام. تواصل مع مدير النظام.', 'error');
+        await B.db.auth.signOut();
+        location.replace('index.html');
+        return new Promise(() => {});
+      }
+      B.user = me;
+      if (screen && !B.can(screen)) {
+        B.flash('ليس لديك صلاحية لفتح هذه الشاشة.', 'warn');
+        location.replace(B.homeFor(me));
+        return new Promise(() => {});
+      }
+      if (!opts.bare) renderShell(screen, opts);
+      B.db.auth.onAuthStateChange((evt) => { if (evt === 'SIGNED_OUT') location.replace('index.html'); });
+      const f = sessionStorage.getItem('begol-flash');
+      if (f) { sessionStorage.removeItem('begol-flash'); const j = JSON.parse(f); setTimeout(() => B.toast(j.msg, j.type), 300); }
+      return me;
+    } catch (err) {
+      console.error(err);
+      s.innerHTML = `<div class="empty" style="color:#C9D6E2">${B.icon('wifi_off')}<div class="e-title" style="color:#fff">تعذر فتح النظام</div><p>${B.esc(err.message || B.errMsg(err))}</p><p style="margin-top:14px"><button class="btn" onclick="location.reload()">${B.icon('refresh')}إعادة المحاولة</button></p></div>`;
+      return new Promise(() => {});
+    } finally {
+      if (B.user) {
+        document.body.classList.remove('booting');
+        s.classList.add('out');
+        setTimeout(() => s.remove(), 300);
+      }
+    }
+  };
+
+  // ------------------------------------------------------------------
+  // PWA: service worker + install prompt
+  // ------------------------------------------------------------------
+  let deferredPrompt = null;
+  window.addEventListener('beforeinstallprompt', (e) => {
+    e.preventDefault();
+    deferredPrompt = e;
+    B.$$('[data-install]').forEach((b) => (b.hidden = false));
+  });
+  window.addEventListener('appinstalled', () => {
+    deferredPrompt = null;
+    B.$$('[data-install]').forEach((b) => (b.hidden = true));
+    B.toast('تم تثبيت التطبيق على الجهاز', 'success');
+  });
+  function wireInstall() {
+    B.$$('[data-install]').forEach((b) => {
+      b.hidden = !deferredPrompt;
+      b.addEventListener('click', async () => {
+        if (!deferredPrompt) return;
+        deferredPrompt.prompt();
+        await deferredPrompt.userChoice;
+        deferredPrompt = null;
+      });
+    });
+  }
+  if ('serviceWorker' in navigator && location.protocol !== 'file:') {
+    window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch((e) => console.warn('SW', e)));
+  }
+  window.addEventListener('offline', () => B.toast('انقطع الاتصال بالإنترنت. لن يتم حفظ أي بيانات حتى يعود الاتصال.', 'warn'));
+  window.addEventListener('online', () => B.toast('عاد الاتصال بالإنترنت', 'success'));
+})();

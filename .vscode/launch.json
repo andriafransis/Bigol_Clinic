@@ -1,0 +1,21 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "Begol: فتح في Chrome",
+      "type": "chrome",
+      "request": "launch",
+      "url": "http://localhost:5173/index.html",
+      "webRoot": "${workspaceFolder}",
+      "preLaunchTask": "Begol: تشغيل السيرفر المحلي"
+    },
+    {
+      "name": "Begol: فتح في Edge",
+      "type": "msedge",
+      "request": "launch",
+      "url": "http://localhost:5173/index.html",
+      "webRoot": "${workspaceFolder}",
+      "preLaunchTask": "Begol: تشغيل السيرفر المحلي"
+    }
+  ]
+}

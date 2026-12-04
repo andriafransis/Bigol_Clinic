@@ -1,435 +1,101 @@
 <!DOCTYPE html>
 <html lang="ar" dir="rtl">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>مركز حبشي للعيون - الكول سنتر وحجز المواعيد</title>
-    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.rtl.min.css">
-    <style>
-        body { background-color: #f8fafc; font-family: 'Segoe UI', Tahoma, sans-serif; display: flex; flex-direction: column; min-height: 100vh; }
-        .top-navbar { background-color: #ffffff; border-bottom: 2px solid #e2e8f0; }
-        .nav-btn { font-weight: bold; border-radius: 8px; margin: 0 4px; }
-        .nav-btn.active { background-color: #0284c7 !important; color: white !important; }
-        .slot-btn { width: 95px; height: 45px; font-weight: bold; border-radius: 8px; margin: 4px; font-size: 0.95rem; }
-        .slot-available { background-color: #f0fdf4; border: 2px solid #22c55e; color: #15803d; }
-        .slot-available:hover { background-color: #22c55e; color: #fff; }
-        .slot-booked { background-color: #fef2f2; border: 2px solid #ef4444; color: #b91c1c; cursor: not-allowed; }
-        .slot-selected { background-color: #0284c7 !important; color: #fff !important; border-color: #0369a1 !important; }
-        .begol-footer { margin-top: auto; background: #ffffff; border-top: 1px solid #e2e8f0; padding: 12px 20px; font-size: 0.85rem; color: #64748b; }
-        .andy-badge { background: linear-gradient(135deg, #0284c7, #38bdf8); color: #fff; padding: 3px 8px; border-radius: 6px; font-weight: bold; }
-    </style>
-
-    <!-- الربط المباشر مع سوبابيز وحارس الأمان -->
-    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-   <script src="js/supabaseClient.js"></script>
-<script src="js/auth-guard.js"></script>
-<script src="js/api.js"></script>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>الكول سنتر — بيجول</title>
+  <meta name="theme-color" content="#0B2239">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="assets/icons/favicon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="assets/icons/apple-touch-180.png">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap">
+  <link rel="stylesheet" href="css/app.css">
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js" defer></script>
+  <script src="js/config.js" defer></script>
+  <script src="js/core.js" defer></script>
+  <script src="js/pages/callcenter.js" defer></script>
 </head>
 <body>
-
-    <!-- البار العلوي -->
-    <nav class="top-navbar py-2 px-4 shadow-sm mb-3">
-        <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
-            <div class="d-flex align-items-center">
-                <span class="fs-4 me-2 text-info">📞</span>
-                <div>
-                    <h5 class="m-0 fw-bold text-dark">مركز حبشي التخصصي للعيون</h5>
-                    <small class="text-info fw-bold" style="font-size: 0.75rem;">نظام بيجول • الكول سنتر وجدولة العيادات</small>
-                </div>
-            </div>
-
-            <!-- التبديل بين الحجز وجدولة العيادات داخل نفس الصفحة -->
-            <div class="d-flex align-items-center">
-                <button id="btnTabBooking" class="btn btn-outline-info nav-btn active" onclick="switchCallTab('booking')">📞 استقبال المكالمات وحجز المواعيد</button>
-                <button id="btnTabSchedule" class="btn btn-outline-info nav-btn" onclick="switchCallTab('schedule')">⚙️ فتح وجدولة مواعيد العيادات والسعة</button>
-            </div>
-
-            <div class="d-flex align-items-center gap-2">
-                <a href="/reception.html" class="btn btn-outline-success btn-sm fw-bold">👥 الاستقبال</a>
-                <span id="lblUserBadge" class="badge bg-light text-dark border p-2">👤 المستخدم: ...</span>
-                <button class="btn btn-sm btn-outline-danger fw-bold" onclick="logout()">خروج 🚪</button>
-            </div>
-        </div>
-    </nav>
-
-    <div class="container-fluid px-4 flex-grow-1">
-        
-        <!-- 1. شاشة استقبال المكالمات وحجز المواعيد بالتليفون -->
-        <div id="viewBooking">
-            <div class="row g-3">
-                <div class="col-md-5">
-                    <div class="card shadow-sm border-0 bg-white p-3">
-                        <h5 class="fw-bold text-info border-bottom pb-2 mb-3">📞 بيانات المتصل وحجز الموعد:</h5>
-                        
-                        <div class="mb-3">
-                            <label class="form-label small fw-bold">رقم هاتف المتصل:*</label>
-                            <div class="input-group">
-                                <input type="text" id="callerPhone" class="form-control" placeholder="01xxxxxxxxx" onkeypress="if(event.key==='Enter') searchCaller()">
-                                <button class="btn btn-info text-white fw-bold" type="button" onclick="searchCaller()">بحث برقم الهاتف</button>
-                            </div>
-                        </div>
-
-                        <div class="mb-2">
-                            <label class="form-label small fw-bold">اسم المريض:*</label>
-                            <input type="text" id="patientName" class="form-control" placeholder="اسم المريض بالكامل">
-                        </div>
-
-                        <div class="row g-2 mb-2">
-                            <div class="col-6">
-                                <label class="form-label small fw-bold">القسم / العيادة:*</label>
-                                <select id="cmbDept" class="form-select" onchange="loadSlots()">
-                                    <option value="عيادة الكشف">عيادة الكشف</option>
-                                    <option value="وحدة الفحوصات">وحدة الفحوصات</option>
-                                    <option value="وحدة الليزر">وحدة الليزر</option>
-                                </select>
-                            </div>
-                            <div class="col-6">
-                                <label class="form-label small fw-bold">الطبيب المعالج:*</label>
-                                <select id="cmbDoc" class="form-select fw-bold text-primary" onchange="loadSlots()"></select>
-                            </div>
-                        </div>
-
-                        <div class="mb-3">
-                            <label class="form-label small fw-bold">تاريخ الموعد المطلوب:*</label>
-                            <input type="date" id="bookDate" class="form-control fw-bold" onchange="loadSlots()">
-                        </div>
-
-                        <div class="mb-3">
-                            <label class="form-label small fw-bold text-primary">الموعد والوقت المختار:*</label>
-                            <input type="text" id="selectedSlotText" class="form-control fw-bold text-center fs-5 text-success bg-light" readonly placeholder="اضغط على الميعاد المتاح من اليمين">
-                        </div>
-
-                        <div class="mb-3">
-                            <label class="form-label small fw-bold">ملاحظات الحجز:</label>
-                            <textarea id="bookNotes" class="form-control" rows="2" placeholder="ملاحظات الشكوى أو الميعاد..."></textarea>
-                        </div>
-
-                        <button type="button" class="btn btn-success w-100 fw-bold py-2 shadow-sm" onclick="confirmPhoneBooking()">
-                            💾 تأكيد وحفظ الحجز بالسحاب
-                        </button>
-                    </div>
-                </div>
-
-                <!-- شبكة المواعيد المتاحة والمحجوزة (Slots Dispatcher) -->
-                <div class="col-md-7">
-                    <div class="card shadow-sm border-0 bg-white p-3">
-                        <div class="d-flex justify-content-between align-items-center border-bottom pb-2 mb-3">
-                            <h5 class="fw-bold text-dark m-0">⏰ خريطة مواعيد العيادة والسعة المتاحة:</h5>
-                            <span id="capacityBadge" class="badge bg-primary fs-6 px-3 py-2">السعة: -- / --</span>
-                        </div>
-
-                        <div class="d-flex align-items-center gap-3 mb-3 small">
-                            <span><span class="badge bg-success p-2 me-1"> </span> ميعاد متاح للحجز</span>
-                            <span><span class="badge bg-danger p-2 me-1"> </span> ميعاد محجوز مسبقاً</span>
-                        </div>
-
-                        <div id="slotsContainer" class="d-flex flex-wrap p-2 border rounded bg-light" style="min-height: 300px; max-height: 55vh; overflow-y: auto;">
-                            <div class="text-muted text-center py-5 w-100">اختر الطبيب وتاريخ اليوم لعرض المواعيد المتاحة</div>
-                        </div>
-                    </div>
-                </div>
-            </div>
-        </div>
-
-        <!-- 2. شاشة فتح وجدولة مواعيد وسعة العيادات (المشرف مدمج هنا) -->
-        <div id="viewSchedule" style="display: none;">
-            <div class="row justify-content-center">
-                <div class="col-md-8">
-                    <div class="card shadow-sm border-0 bg-white p-4">
-                        <h5 class="fw-bold text-primary border-bottom pb-2 mb-3">⚙️ فتح جلسة وجدولة عيادة جديدة وتحديد السعة القصوى:</h5>
-                        
-                        <div class="row g-3 mb-3">
-                            <div class="col-md-6">
-                                <label class="form-label small fw-bold">القسم الرئيسي:*</label>
-                                <select id="schDept" class="form-select fw-bold">
-                                    <option value="عيادة الكشف">عيادات الكشف التخصصية</option>
-                                    <option value="وحدة الفحوصات">وحدة الفحوصات والأشعة</option>
-                                    <option value="وحدة الليزر">وحدة الليزر والشبكية</option>
-                                </select>
-                            </div>
-                            <div class="col-md-6">
-                                <label class="form-label small fw-bold">الطبيب المعالج / المسؤول:*</label>
-                                <select id="schDoc" class="form-select fw-bold text-primary"></select>
-                            </div>
-                        </div>
-
-                        <div class="row g-3 mb-3">
-                            <div class="col-md-6">
-                                <label class="form-label small fw-bold">تاريخ الجلسة / العيادة:*</label>
-                                <input type="date" id="schDate" class="form-control fw-bold">
-                            </div>
-                            <div class="col-md-6">
-                                <label class="form-label small fw-bold">التخصص الدقيق:</label>
-                                <input type="text" id="schSpec" class="form-control" placeholder="عيادة عيون عامة / شبكية">
-                            </div>
-                        </div>
-
-                        <div class="p-3 bg-light rounded border mb-3">
-                            <h6 class="fw-bold text-success border-bottom pb-2 mb-2">📊 تحديد حصص وأعداد الحالات المسموح بحجزها (Quota):</h6>
-                            <div class="row g-3">
-                                <div class="col-md-4">
-                                    <label class="form-label small fw-bold">عدد الكشف الجديد:</label>
-                                    <input type="number" id="schMaxNew" class="form-control text-center fw-bold fs-5 text-success" value="15">
-                                </div>
-                                <div class="col-md-4">
-                                    <label class="form-label small fw-bold">عدد حالات الاستشارة:</label>
-                                    <input type="number" id="schMaxFollow" class="form-control text-center fw-bold fs-5 text-primary" value="10">
-                                </div>
-                                <div class="col-md-4">
-                                    <label class="form-label small fw-bold">عدد الفحوصات / الليزر:</label>
-                                    <input type="number" id="schMaxScans" class="form-control text-center fw-bold fs-5 text-warning" value="20">
-                                </div>
-                            </div>
-                        </div>
-
-                        <button type="button" class="btn btn-primary w-100 fw-bold py-2 shadow-sm" onclick="saveClinicSchedule()">
-                            💾 اعتماد ونشر العيادة بسوبابيز لبدء استقبال المكالمات
-                        </button>
-                    </div>
-                </div>
-            </div>
-        </div>
-
+<main class="page">
+  <div class="page-head">
+    <div>
+      <h1 class="page-title">الكول سنتر</h1>
+      <div class="page-sub">حجز المواعيد بالتليفون ومتابعة جدول الأطباء</div>
     </div>
+    <div class="page-actions"><button class="btn btn-dark" id="btnSchedule" data-i="calendar">جدولة عيادة طبيب</button></div>
+  </div>
 
-    <!-- الفوتر الرسمي -->
-    <footer class="begol-footer">
-        <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
-            <div>
-                <strong class="text-dark">👁️ نظام بيجول (Begol Eye System)</strong>
-                <span class="mx-1">•</span>
-                <span>مركز حبشي التخصصي للعيون</span>
-                <span class="mx-1">•</span>
-                <span class="text-muted">جميع الحقوق محفوظة © 2026</span>
-            </div>
-            <div class="d-flex align-items-center">
-                <span class="me-2">تم التطوير والبرمجة بواسطة:</span>
-                <span class="andy-badge">آندي (Andy)</span>
-            </div>
+  <div class="split">
+    <aside class="stack">
+      <section class="panel">
+        <div class="panel-head"><div class="panel-title"><span data-i="phone"></span>بيانات المتصل</div></div>
+        <div class="panel-body stack">
+          <form id="phoneForm" class="field">
+            <label for="txtPhone">رقم الموبايل</label>
+            <div class="input-group"><input class="input ltr" id="txtPhone" inputmode="tel" placeholder="01xxxxxxxxx"><button class="btn btn-primary" type="submit" data-i="search">بحث</button></div>
+          </form>
+          <ul class="list panel" id="callerResults" hidden style="max-height:220px;overflow:auto"></ul>
+          <div class="grid g-2">
+            <div class="field"><label for="callName">اسم المريض<span class="req">*</span></label><input class="input" id="callName"></div>
+            <div class="field"><label for="callMobile">الموبايل<span class="req">*</span></label><input class="input ltr" id="callMobile" inputmode="tel"></div>
+          </div>
+          <div id="callerInfo" class="callout" hidden></div>
         </div>
-    </footer>
+      </section>
 
-    <script>
-        let currentPatientId = 0;
-        let selectedTimeSlot = '';
+      <section class="panel">
+        <div class="panel-head"><div class="panel-title"><span data-i="calendar"></span>الموعد</div></div>
+        <div class="panel-body stack">
+          <div class="field"><label for="callDoctor">الطبيب<span class="req">*</span></label><select class="select" id="callDoctor"></select></div>
+          <div class="grid g-2">
+            <div class="field"><label for="callDate">التاريخ<span class="req">*</span></label><input class="input" type="date" id="callDate"></div>
+            <div class="field"><label for="callDept">القسم</label><select class="select" id="callDept"></select></div>
+          </div>
+          <div class="field"><label for="callNotes">ملاحظات</label><input class="input" id="callNotes" placeholder="الشكوى، كشف أول مرة، متابعة…"></div>
+          <div class="callout info" id="slotSummary">اختر الطبيب والتاريخ ثم اختر الميعاد من الجدول.</div>
+        </div>
+        <div class="panel-foot"><button class="btn btn-primary btn-lg btn-block" id="btnBook" data-i="check">تأكيد الحجز</button></div>
+      </section>
+    </aside>
 
-        window.onload = async function() {
-            document.getElementById('lblUserBadge').innerText = `👤 ${sessionStorage.getItem('fullName') || 'كول سنتر'}`;
-            
-            // ضبط تاريخ اليوم تلقائياً
-            const today = new Date().toISOString().split('T')[0];
-            document.getElementById('bookDate').value = today;
-            document.getElementById('schDate').value = today;
-
-            await loadDoctors();
-            await loadSlots();
-        };
-
-        function logout() { sessionStorage.clear(); window.location.href = '/index.html'; }
-
-        function switchCallTab(tab) {
-            document.getElementById('viewBooking').style.display = (tab === 'booking') ? 'block' : 'none';
-            document.getElementById('viewSchedule').style.display = (tab === 'schedule') ? 'block' : 'none';
-
-            document.getElementById('btnTabBooking').classList.toggle('active', tab === 'booking');
-            document.getElementById('btnTabSchedule').classList.toggle('active', tab === 'schedule');
-        }
-
-        async function loadDoctors() {
-            try {
-                const { data } = await db.from('Users').select('*, Roles(RoleName)').eq('IsActive', true);
-                const docs = (data || []).filter(u => ['doctor', 'consultant', 'resident', 'specialist'].includes((u.Roles?.RoleName || '').toLowerCase()));
-                
-                const sel1 = document.getElementById('cmbDoc');
-                const sel2 = document.getElementById('schDoc');
-                sel1.innerHTML = '';
-                sel2.innerHTML = '';
-
-                docs.forEach(d => {
-                    sel1.innerHTML += `<option value="${d.FullName}">د. ${d.FullName}</option>`;
-                    sel2.innerHTML += `<option value="${d.FullName}">د. ${d.FullName}</option>`;
-                });
-            } catch (e) { }
-        }
-
-        async function searchCaller() {
-            const phone = document.getElementById('callerPhone').value.trim();
-            if (!phone) { alert('اكتب رقم الهاتف للبحث!'); return; }
-
-            const { data } = await db.from('Patients').select('PatientID, FullName').eq('Mobile1', phone).limit(1);
-            if (data && data.length > 0) {
-                currentPatientId = data[0].PatientID;
-                document.getElementById('patientName').value = data[0].FullName;
-                alert(`✅ تم العثور على ملف المريض: ${data[0].FullName} (كود: #${data[0].PatientID})`);
-            } else {
-                currentPatientId = 0;
-                alert('هذا الرقم غير مسجل، يرجى كتابة اسم المريض لحجز ميعاد له وسيتم فتح ملف له تلقائياً.');
-            }
-        }
-
-        // جلب خريطة المواعيد والسعة المتاحة لليوم مباشرة من سوبابيز
-        async function loadSlots() {
-            const docName = document.getElementById('cmbDoc').value;
-            const date = document.getElementById('bookDate').value;
-            const container = document.getElementById('slotsContainer');
-            if (!docName || !date) return;
-
-            container.innerHTML = '<div class="text-center py-4 w-100">جاري تحميل المواعيد...</div>';
-
-            try {
-                // 1. جلب السعة المقررة للعيادة من جدول الجداول
-                const { data: sch } = await db.from('DoctorDailySchedules')
-                    .select('*')
-                    .eq('DoctorName', docName)
-                    .eq('ScheduleDate', date)
-                    .limit(1);
-
-                const maxCapacity = (sch && sch.length > 0) 
-                    ? ((sch[0].MaxNewConsultations || 15) + (sch[0].MaxFollowups || 10)) 
-                    : 25;
-
-                // 2. جلب المواعيد المحجوزة في هذا اليوم
-                const { data: appts } = await db.from('Appointments')
-                    .select('AppointmentDate, Status, Notes')
-                    .gte('AppointmentDate', `${date}T00:00:00`)
-                    .lte('AppointmentDate', `${date}T23:59:59`);
-
-                const bookedTimes = new Set();
-                (appts || []).forEach(a => {
-                    if (a.AppointmentDate) {
-                        bookedTimes.add(a.AppointmentDate.split('T')[1].substring(0, 5));
-                    }
-                });
-
-                document.getElementById('capacityBadge').innerText = `الحجوزات: ${bookedTimes.size} / ${maxCapacity}`;
-
-                // 3. رسم سلوتات المواعيد بنظام كل 20 دقيقة (من 4 عصراً إلى 10 مساءً)
-                container.innerHTML = '';
-                const startHour = 16;
-                const endHour = 22;
-
-                for (let h = startHour; h < endHour; h++) {
-                    for (let m = 0; m < 60; m += 20) {
-                        const timeStr = `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
-                        const isBooked = bookedTimes.has(timeStr);
-
-                        const btn = document.createElement('button');
-                        btn.type = 'button';
-                        btn.className = `slot-btn ${isBooked ? 'slot-booked' : 'slot-available'}`;
-                        btn.innerText = timeStr;
-
-                        if (isBooked) {
-                            btn.disabled = true;
-                            btn.title = 'محجوز مسبقاً';
-                        } else {
-                            btn.onclick = () => selectSlot(timeStr, btn);
-                        }
-                        container.appendChild(btn);
-                    }
-                }
-            } catch (e) {
-                container.innerHTML = '<div class="text-danger text-center py-4 w-100">خطأ في جلب المواعيد من سوبابيز</div>';
-            }
-        }
-
-        function selectSlot(timeStr, btn) {
-            document.querySelectorAll('.slot-btn').forEach(b => b.classList.remove('slot-selected'));
-            btn.classList.add('slot-selected');
-            selectedTimeSlot = timeStr;
-            document.getElementById('selectedSlotText').value = `${document.getElementById('bookDate').value} الساعة ${timeStr}`;
-        }
-
-        // تأكيد وحفظ الحجز الهاتفي في سوبابيز
-        async function confirmPhoneBooking() {
-            const name = document.getElementById('patientName').value.trim();
-            const phone = document.getElementById('callerPhone').value.trim();
-            const date = document.getElementById('bookDate').value;
-            const docName = document.getElementById('cmbDoc').value;
-            const dept = document.getElementById('cmbDept').value;
-            const notes = document.getElementById('bookNotes').value.trim();
-
-            if (!name || !phone) { alert('اسم المريض ورقم الهاتف مطلوبان!'); return; }
-            if (!selectedTimeSlot) { alert('يرجى اختيار ميعاد متاح من الخريطة أولاً!'); return; }
-
-            try {
-                // لو المريض مش مسجل، نفتحه ملف مبدئي فوراً
-                let pid = currentPatientId;
-                if (!pid) {
-                    const { data: newP, error: pErr } = await db.from('Patients').insert([{
-                        FirstNameAr: name.split(' ')[0] || name,
-                        FullName: name,
-                        Mobile1: phone,
-                        CreatedBy: 'كول سنتر'
-                    }]).select('PatientID').single();
-                    if (pErr) throw pErr;
-                    pid = newP.PatientID;
-                }
-
-                // حفظ الموعد المحجوز
-                const fullDateTime = `${date}T${selectedTimeSlot}:00`;
-                const { error: apptErr } = await db.from('Appointments').insert([{
-                    PatientID: pid,
-                    ServiceType: `${dept} - د. ${docName}`,
-                    AppointmentDate: fullDateTime,
-                    Status: 'Booked',
-                    Source: 'كول سنتر',
-                    Notes: `حجز تليفوني: ${name} (${phone}) | ${notes}`
-                }]);
-
-                if (apptErr) throw apptErr;
-
-                alert(`✅ تم تأكيد حجز الموعد بنجاح للمريض (${name})\nالميعاد: ${date} الساعة ${selectedTimeSlot}\nمع د. ${docName}`);
-                
-                document.getElementById('selectedSlotText').value = '';
-                selectedTimeSlot = '';
-                document.getElementById('bookNotes').value = '';
-                await loadSlots();
-            } catch (err) { alert('حدث خطأ أثناء الحفظ: ' + err.message); }
-        }
-
-        // حفظ وجدولة العيادات والسعة في نفس الشاشة
-        async function saveClinicSchedule() {
-            const dept = document.getElementById('schDept').value;
-            const doc = document.getElementById('schDoc').value;
-            const date = document.getElementById('schDate').value;
-            const spec = document.getElementById('schSpec').value.trim() || 'عيادة عيون تخصصية';
-            const mNew = parseInt(document.getElementById('schMaxNew').value || 15);
-            const mFollow = parseInt(document.getElementById('schMaxFollow').value || 10);
-            const mScans = parseInt(document.getElementById('schMaxScans').value || 20);
-
-            if (!doc || !date) { alert('اختر الطبيب وتاريخ العيادة!'); return; }
-
-            try {
-                const { data: existing } = await db.from('DoctorDailySchedules')
-                    .select('ScheduleID')
-                    .eq('DoctorName', doc)
-                    .eq('ScheduleDate', date)
-                    .eq('Department', dept)
-                    .limit(1);
-
-                const payload = {
-                    Department: dept,
-                    Specialty: spec,
-                    DoctorName: doc,
-                    ScheduleDate: date,
-                    MaxNewConsultations: mNew,
-                    MaxFollowups: mFollow,
-                    MaxScansOrLaser: mScans
-                };
-
-                if (existing && existing.length > 0) {
-                    await db.from('DoctorDailySchedules').update(payload).eq('ScheduleID', existing[0].ScheduleID);
-                } else {
-                    await db.from('DoctorDailySchedules').insert([payload]);
-                }
-
-                alert(`✅ تم اعتماد ونشر جلسة العيادة بنجاح لدكتور (${doc}) ليوم (${date})!\nيمكن الآن البدء في استقبال الحجوزات.`);
-                switchCallTab('booking');
-                document.getElementById('bookDate').value = date;
-                document.getElementById('cmbDoc').value = doc;
-                await loadSlots();
-            } catch (err) { alert('خطأ في حفظ الجدول: ' + err.message); }
-        }
-    </script>
+    <section class="stack">
+      <div class="panel">
+        <div class="panel-head">
+          <div class="panel-title"><span data-i="clock"></span>المواعيد المتاحة</div>
+          <span class="chip chip-iris" id="capacity">—</span>
+        </div>
+        <div class="panel-body stack">
+          <div id="scheduleInfo" class="callout" hidden></div>
+          <div class="tile-grid" id="slotsGrid"></div>
+        </div>
+      </div>
+      <div class="panel">
+        <div class="panel-head"><div class="panel-title"><span data-i="list"></span>حجوزات اليوم المختار</div></div>
+        <div class="panel-body flush"><div class="table-wrap"><table class="table cards" id="apptTable"><thead><tr><th>الميعاد</th><th>المريض</th><th>الموبايل</th><th>الطبيب</th><th>الحالة</th><th></th></tr></thead><tbody></tbody></table></div></div>
+      </div>
+    </section>
+  </div>
+  <dialog class="modal" id="schModal">
+    <div class="modal-head"><div class="modal-title">جدولة عيادة طبيب</div><button class="btn-icon" data-close aria-label="إغلاق" data-i="x"></button></div>
+    <form class="modal-body stack" id="schForm">
+      <div class="grid g-2">
+        <div class="field"><label for="schDoc">الطبيب<span class="req">*</span></label><select class="select" id="schDoc"></select></div>
+        <div class="field"><label for="schDate">التاريخ<span class="req">*</span></label><input class="input" type="date" id="schDate"></div>
+        <div class="field"><label for="schDept">القسم</label><select class="select" id="schDept"></select></div>
+        <div class="field"><label for="schSpec">التخصص</label><input class="input" id="schSpec" placeholder="عيادة عيون تخصصية"></div>
+      </div>
+      <div class="grid g-3">
+        <div class="field"><label for="schMaxNew">كشف جديد</label><input class="input" type="number" min="0" id="schMaxNew" value="15"></div>
+        <div class="field"><label for="schMaxFollow">استشارات</label><input class="input" type="number" min="0" id="schMaxFollow" value="10"></div>
+        <div class="field"><label for="schMaxScans">فحوصات / ليزر</label><input class="input" type="number" min="0" id="schMaxScans" value="20"></div>
+      </div>
+      <label class="check"><input type="checkbox" id="schLocked">إيقاف الحجز في هذا اليوم</label>
+    </form>
+    <div class="modal-foot"><button class="btn" data-close>إلغاء</button><button class="btn btn-primary" id="btnSchSave" data-i="save">حفظ الجدولة</button></div>
+  </dialog>
+</main>
 </body>
 </html>

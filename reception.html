@@ -1,443 +1,195 @@
 <!DOCTYPE html>
 <html lang="ar" dir="rtl">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>مركز حبشي للعيون - الاستقبال (Begol Dark)</title>
-    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.rtl.min.css">
-    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-    <script src="js/supabaseClient.js"></script>
-    <script src="js/auth-guard.js"></script>
-    <script src="js/api.js"></script>
-    <style>
-        body { background-color: #0b0f19; color: #e2e8f0; font-family: 'Segoe UI', Tahoma, sans-serif; min-height: 100vh; display: flex; flex-direction: column; }
-        .top-navbar { background-color: #111827; border-bottom: 2px solid #1f2937; }
-        .card-custom { background: #111827; border-radius: 14px; border: 1px solid #1f2937; box-shadow: 0 10px 25px rgba(0,0,0,0.4); }
-        .card-header-custom { background: #1a2234; border-bottom: 1px solid #2d3748; padding: 14px 18px; border-radius: 13px 13px 0 0 !important; }
-        
-        .form-control, .form-select {
-            background-color: #0d131f !important;
-            border: 1px solid #2d3748 !important;
-            color: #f8fafc !important;
-            border-radius: 8px;
-        }
-        .form-control:focus, .form-select:focus {
-            border-color: #38bdf8 !important;
-            box-shadow: 0 0 10px rgba(56, 189, 248, 0.25) !important;
-        }
-        .form-control::placeholder { color: #64748b; }
-
-        .table-dark-custom { --bs-table-bg: transparent; color: #e2e8f0; border-color: #1f2937; }
-        .table-dark-custom thead th { background-color: #162032; color: #94a3b8; font-weight: 700; border-bottom: 2px solid #2d3748; }
-        .table-dark-custom tbody tr:hover { background-color: #1e293b !important; }
-
-        .begol-footer { margin-top: auto; background: #111827; border-top: 1px solid #1f2937; padding: 12px 20px; font-size: 0.85rem; color: #64748b; }
-        .andy-badge { background: linear-gradient(135deg, #1e3a8a, #3b82f6); color: #fff; padding: 3px 8px; border-radius: 6px; font-weight: bold; }
-        .btn-neon-primary { background: #0284c7; color: white; border: none; font-weight: bold; }
-        .btn-neon-primary:hover { background: #0369a1; color: white; }
-        .btn-neon-success { background: #059669; color: white; border: none; font-weight: bold; }
-        .btn-neon-success:hover { background: #047857; color: white; }
-    </style>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>الاستقبال — بيجول</title>
+  <meta name="theme-color" content="#0B2239">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="assets/icons/favicon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="assets/icons/apple-touch-180.png">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap">
+  <link rel="stylesheet" href="css/app.css">
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js" defer></script>
+  <script src="js/config.js" defer></script>
+  <script src="js/core.js" defer></script>
+  <script src="js/pages/reception.js" defer></script>
 </head>
 <body>
+<main class="page">
+  <div class="page-head">
+    <div>
+      <h1 class="page-title">الاستقبال</h1>
+      <div class="page-sub" id="todayLabel">ملفات المرضى وقطع التذاكر</div>
+    </div>
+    <div class="page-actions">
+      <form class="search grow" id="quickSearchForm" style="min-width:260px" role="search">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+        <input class="input" id="txtQuickSearch" placeholder="رقم الملف أو الاسم أو الموبايل أو الرقم القومي" autocomplete="off" aria-label="بحث سريع عن مريض">
+      </form>
+      <button class="btn" id="btnAdvanced" type="button" data-i="list">بحث متقدم</button>
+      <button class="btn btn-primary" id="btnNewPatient" type="button" data-i="user-plus">مريض جديد</button>
+    </div>
+  </div>
 
-    <!-- البار العلوي الداكن -->
-    <nav class="top-navbar py-2 px-4 shadow-sm mb-3">
-        <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
-            <div class="d-flex align-items-center">
-                <span class="fs-3 me-2">🌐</span>
-                <div>
-                    <h5 class="m-0 fw-bold text-white">مركز حبشي التخصصي للعيون</h5>
-                    <small class="text-info fw-bold" style="font-size: 0.75rem;">نظام بيجول • بوابة الاستقبال وتسجيل المرضى</small>
-                </div>
-            </div>
-            <div class="d-flex align-items-center gap-2">
-                <a href="doctor.html" class="btn btn-outline-info btn-sm fw-bold">👨‍⚕️ عيادة الطبيب</a>
-                <a href="dilation.html" class="btn btn-outline-warning btn-sm fw-bold">💧 غرفة القطرات</a>
-                <a href="queue.html" target="_blank" class="btn btn-outline-light btn-sm fw-bold">📺 شاشة المراحل</a>
-                <a href="admin.html" class="btn btn-outline-danger btn-sm fw-bold">⚙️ الإدارة</a>
-                <span id="lblUserBadge" class="badge bg-dark text-info border border-secondary p-2">👤 موظف الاستقبال</span>
-                <button class="btn btn-sm btn-outline-danger fw-bold" onclick="logout()">خروج 🚪</button>
-            </div>
+  <div class="stats" id="statsStrip" style="margin-bottom:20px"></div>
+
+  <div class="split wide-side">
+    <!-- main column -->
+    <div class="stack">
+      <section class="panel" id="patientPanel">
+        <div class="patient-banner" id="patientBanner"></div>
+        <div class="panel-head" style="border-top:1px solid var(--line-2)">
+          <div class="seg" role="tablist" id="tabs">
+            <button role="tab" data-tab="info" class="active" data-i="user">بيانات المريض</button>
+            <button role="tab" data-tab="ticket" data-i="ticket">قطع تذكرة</button>
+            <button role="tab" data-tab="files" data-i="paperclip">المرفقات</button>
+            <button role="tab" data-tab="history" data-i="clock">السجل</button>
+          </div>
         </div>
-    </nav>
 
-    <div class="container-fluid px-4 flex-grow-1">
-        <div class="row g-3">
-            <!-- تسجيل وتعديل مريض جديد -->
-            <div class="col-md-4">
-                <div class="card card-custom mb-3">
-                    <div class="card-header-custom d-flex justify-content-between align-items-center">
-                        <span id="patientFormTitle" class="fw-bold text-info">➕ فتح ملف مريض جديد</span>
-                        <button class="btn btn-sm btn-outline-secondary py-0" onclick="resetPatientForm()">جديد</button>
-                    </div>
-                    <div class="card-body">
-                        <input type="hidden" id="pId" value="0">
-                        <div class="mb-2">
-                            <label class="form-label small fw-bold text-slate-300">اسم المريض رباعي:*</label>
-                            <input type="text" id="pFullName" class="form-control form-control-sm fw-bold" placeholder="اكتب اسم المريض كاملاً..." required>
-                        </div>
-                        <div class="row g-2 mb-2">
-                            <div class="col-6">
-                                <label class="form-label small fw-bold text-slate-300">رقم الهاتف:*</label>
-                                <input type="text" id="pMobile" class="form-control form-control-sm" placeholder="01xxxxxxxxx" required>
-                            </div>
-                            <div class="col-6">
-                                <label class="form-label small fw-bold text-slate-300">الرقم القومي:</label>
-                                <input type="text" id="pNationalId" class="form-control form-control-sm" placeholder="14 رقم">
-                            </div>
-                        </div>
-                        <div class="row g-2 mb-3">
-                            <div class="col-6">
-                                <label class="form-label small fw-bold text-slate-300">السن:</label>
-                                <input type="number" id="pAge" class="form-control form-control-sm" placeholder="مثال: 45">
-                            </div>
-                            <div class="col-6">
-                                <label class="form-label small fw-bold text-slate-300">النوع:</label>
-                                <select id="pGender" class="form-select form-select-sm">
-                                    <option value="ذكر">ذكر</option>
-                                    <option value="أنثى">أنثى</option>
-                                </select>
-                            </div>
-                        </div>
-                        <button type="button" id="btnSavePatient" class="btn btn-neon-primary w-100 fw-bold py-2" onclick="savePatient()">💾 حفظ ملف المريض</button>
-                    </div>
-                </div>
-
-                <!-- إصدار تذكرة كشف ودور للطابور -->
-                <div class="card card-custom">
-                    <div class="card-header-custom d-flex justify-content-between align-items-center">
-                        <span class="fw-bold text-success">🎟️ حجز تذكرة وتوجيه للطابور</span>
-                        <span class="badge bg-success bg-opacity-25 text-success">توجيه فوري</span>
-                    </div>
-                    <div class="card-body">
-                        <div class="mb-2">
-                            <label class="form-label small fw-bold text-slate-300">المريض المختار:*</label>
-                            <input type="text" id="ticketPatientDisplay" class="form-control form-control-sm fw-bold bg-dark text-warning" readonly placeholder="اختر مريضاً من القائمة أولاً">
-                            <input type="hidden" id="ticketPatientId" value="0">
-                        </div>
-                        <div class="mb-2">
-                            <label class="form-label small fw-bold text-slate-300">القسم الموجه إليه:*</label>
-                            <select id="ticketDept" class="form-select form-select-sm fw-bold" onchange="loadServicesForDept()">
-                                <option value="عيادة الكشف">🏥 عيادات الكشف التخصصية</option>
-                                <option value="وحدة الفحوصات">🔬 وحدة الفحوصات والأشعة</option>
-                                <option value="وحدة الليزر">⚡ وحدة الليزر والعلاج الضوئي</option>
-                                <option value="وحدة العمليات">🏥 العمليات الجراحية</option>
-                            </select>
-                        </div>
-                        <div class="mb-2">
-                            <label class="form-label small fw-bold text-slate-300">الخدمة / الكشف المقترح:*</label>
-                            <select id="ticketService" class="form-select form-select-sm fw-bold text-info"></select>
-                        </div>
-                        <div class="row g-2 mb-2">
-                            <div class="col-6">
-                                <label class="form-label small fw-bold text-slate-300">العين المقررة:</label>
-                                <select id="ticketEyeSide" class="form-select form-select-sm">
-                                    <option value="عام">عام / كشف</option>
-                                    <option value="OD">العين اليمنى (OD)</option>
-                                    <option value="OS">العين اليسرى (OS)</option>
-                                    <option value="OU">العينين معاً (OU)</option>
-                                </select>
-                            </div>
-                            <div class="col-6">
-                                <label class="form-label small fw-bold text-slate-300">السعر (ج.م):</label>
-                                <input type="number" id="ticketPrice" class="form-control form-control-sm fw-bold text-success text-center fs-6" value="300">
-                            </div>
-                        </div>
-                        <div class="mb-3">
-                            <label class="form-label small fw-bold text-slate-300">الطبيب المعالج (اختياري):</label>
-                            <select id="ticketDoctor" class="form-select form-select-sm fw-bold"></select>
-                        </div>
-                        <button type="button" class="btn btn-neon-success w-100 fw-bold py-2 shadow" onclick="issueQueueTicket()">
-                            🎟️ إصدار التذكرة وإرسال للعيادة فوراً
-                        </button>
-                    </div>
-                </div>
+        <!-- Tab: patient info -->
+        <div class="panel-body" data-pane="info">
+          <form id="patientForm" autocomplete="off">
+            <div class="section-label">الاسم الرباعي</div>
+            <div class="grid g-4">
+              <div class="field"><label for="ar1">الاسم الأول<span class="req">*</span></label><input class="input" id="ar1" required></div>
+              <div class="field"><label for="ar2">اسم الأب</label><input class="input" id="ar2"></div>
+              <div class="field"><label for="ar3">اسم الجد</label><input class="input" id="ar3"></div>
+              <div class="field"><label for="ar4">اللقب / الاسم الرابع</label><input class="input" id="ar4"></div>
             </div>
 
-            <!-- البحث وقائمة المرضى وسجل الزيارات اليومية -->
-            <div class="col-md-8">
-                <div class="card card-custom mb-3">
-                    <div class="card-header-custom d-flex justify-content-between align-items-center flex-wrap gap-2">
-                        <span class="fw-bold text-white">🔍 دليل وملفات المرضى المسجلين</span>
-                        <div class="input-group input-group-sm w-50">
-                            <input type="text" id="txtSearch" class="form-control" placeholder="ابحث بالاسم أو الهاتف أو الرقم القومي..." oninput="searchPatients()">
-                            <button class="btn btn-outline-info" onclick="searchPatients()">بحث</button>
-                        </div>
-                    </div>
-                    <div class="card-body p-0">
-                        <div class="table-responsive" style="max-height: 38vh;">
-                            <table class="table table-dark-custom table-hover text-center align-middle m-0">
-                                <thead>
-                                    <tr>
-                                        <th>كود الملف</th>
-                                        <th>اسم المريض</th>
-                                        <th>رقم الهاتف</th>
-                                        <th>الرقم القومي</th>
-                                        <th>السن</th>
-                                        <th>إجراء</th>
-                                    </tr>
-                                </thead>
-                                <tbody id="patientsTableBody">
-                                    <tr><td colspan="6" class="text-muted py-4">اكتب في البحث أو اختر مريضاً</td></tr>
-                                </tbody>
-                            </table>
-                        </div>
-                    </div>
-                </div>
-
-                <!-- جدول طابور اليوم الحي المظلم -->
-                <div class="card card-custom">
-                    <div class="card-header-custom d-flex justify-content-between align-items-center">
-                        <span class="fw-bold text-info">📋 طابور المركز الحي اليوم (Live Real-Time Queue)</span>
-                        <button class="btn btn-sm btn-outline-info" onclick="loadTodayQueue()">🔄 تحديث</button>
-                    </div>
-                    <div class="card-body p-0">
-                        <div class="table-responsive" style="max-height: 40vh;">
-                            <table class="table table-dark-custom table-hover text-center align-middle m-0">
-                                <thead>
-                                    <tr>
-                                        <th>الدور</th>
-                                        <th>المريض</th>
-                                        <th>القسم</th>
-                                        <th>الخدمة</th>
-                                        <th>الطبيب</th>
-                                        <th>الحالة الحالية</th>
-                                    </tr>
-                                </thead>
-                                <tbody id="todayQueueBody">
-                                    <tr><td colspan="6" class="text-muted py-3">جاري تحميل الطابور...</td></tr>
-                                </tbody>
-                            </table>
-                        </div>
-                    </div>
-                </div>
+            <div class="section-label" style="margin-top:18px">البيانات الشخصية</div>
+            <div class="grid g-4">
+              <div class="field"><label for="nationalId">الرقم القومي</label><input class="input ltr" id="nationalId" inputmode="numeric" maxlength="14" placeholder="14 رقم"></div>
+              <div class="field"><label for="mobile">الموبايل<span class="req">*</span></label><input class="input ltr" id="mobile" inputmode="tel" maxlength="15" placeholder="01xxxxxxxxx"></div>
+              <div class="field"><label for="birthDate">تاريخ الميلاد</label><input class="input" id="birthDate" type="date"></div>
+              <div class="grid g-2 keep" style="gap:10px">
+                <div class="field"><label for="age">السن</label><input class="input" id="age" type="number" min="0" max="120"></div>
+                <div class="field"><label for="gender">النوع</label><select class="select" id="gender"><option>ذكر</option><option>أنثى</option></select></div>
+              </div>
+              <div class="field"><label for="city">المحافظة</label><input class="input" id="city"></div>
+              <div class="field"><label for="district">الحي / المركز</label><input class="input" id="district"></div>
+              <div class="field span-2"><label for="address">العنوان بالتفصيل</label><input class="input" id="address"></div>
             </div>
+
+            <div class="section-label" style="margin-top:18px">الحساب والتأمين</div>
+            <div class="grid g-4">
+              <div class="field"><label for="insuranceType">نوع الحساب</label>
+                <select class="select" id="insuranceType"><option value="نقدي">نقدي</option><option value="تأمين">تأمين / تعاقد</option></select></div>
+              <div class="field ins"><label for="insuranceCompany">جهة التأمين<span class="req">*</span></label><select class="select" id="insuranceCompany"></select></div>
+              <div class="field ins"><label for="insuranceCardNo">رقم الكارنيه</label><input class="input ltr" id="insuranceCardNo"></div>
+              <div class="field ins"><label for="insuranceCopay">نسبة تحمل المريض</label><input class="input ltr" id="insuranceCopay" placeholder="10%"></div>
+              <div class="field ins"><label for="insuranceMemberType">صفة المنتفع</label>
+                <select class="select" id="insuranceMemberType"><option>عضو أصيل</option><option>زوج / زوجة</option><option>ابن / ابنة</option><option>والد / والدة</option></select></div>
+              <div class="field ins span-2" id="primaryHolderBox"><label for="insurancePrimaryHolder">اسم العضو الأصيل<span class="req">*</span></label><input class="input" id="insurancePrimaryHolder"></div>
+            </div>
+
+            <div class="grid g-4" style="margin-top:18px">
+              <div class="field span-3"><label for="patientNotes">ملاحظات</label><textarea class="textarea" id="patientNotes" rows="2" placeholder="حساسية من أدوية، أمراض مزمنة، ملاحظات إدارية"></textarea></div>
+              <div class="field"><label>صورة المريض</label>
+                <div class="row">
+                  <span id="photoPreview"></span>
+                  <label class="btn btn-sm" for="photoInput" id="photoBtn" data-i="camera">صورة</label>
+                  <input type="file" id="photoInput" accept="image/*" capture="user" class="sr-only">
+                  <button type="button" class="btn-icon" id="photoClear" title="إزالة الصورة" aria-label="إزالة الصورة" data-i="x"></button>
+                </div>
+              </div>
+            </div>
+          </form>
         </div>
+        <div class="panel-foot" data-pane="info" id="formActions"></div>
+
+        <!-- Tab: ticket -->
+        <div class="panel-body" data-pane="ticket" hidden>
+          <div class="grid g-3">
+            <div class="field"><label for="cmbDept">القسم</label><select class="select" id="cmbDept"></select></div>
+            <div class="field span-2"><label for="cmbService">الخدمة</label><select class="select" id="cmbService"></select></div>
+            <div class="field" id="visitTypeBox"><label for="cmbVisitType">نوع الزيارة</label>
+              <select class="select" id="cmbVisitType">
+                <option value="كشف جديد">كشف جديد</option>
+                <option value="استشارة">استشارة / إعادة</option>
+                <option value="عرض تقرير">عرض تقرير / متابعة (بدون رسوم)</option>
+              </select></div>
+            <div class="field" id="eyeScopeBox"><label for="cmbEye">العين</label>
+              <select class="select" id="cmbEye">
+                <option value="العين اليمنى (OD)">العين اليمنى (OD)</option>
+                <option value="العين اليسرى (OS)">العين اليسرى (OS)</option>
+                <option value="كلتا العينين (OU)">كلتا العينين (OU)</option>
+              </select></div>
+            <div class="field"><label for="cmbDoctor">الطبيب المعالج</label><select class="select" id="cmbDoctor"></select></div>
+          </div>
+          <div class="grid g-3" style="margin-top:18px;align-items:end">
+            <div class="field"><label for="txtPrice">الرسوم</label><input class="input price-input" id="txtPrice" type="number" min="0" step="any"></div>
+            <div class="callout span-2" id="priceBreakdown"></div>
+          </div>
+        </div>
+        <div class="panel-foot" data-pane="ticket" hidden>
+          <button class="btn btn-primary btn-lg" id="btnIssueTicket" type="button" data-i="printer">قطع التذكرة وطباعتها</button>
+        </div>
+
+        <!-- Tab: files -->
+        <div class="panel-body" data-pane="files" hidden>
+          <div class="grid g-2" style="align-items:start">
+            <div class="stack">
+              <div class="field"><label for="attTitle">وصف المرفق<span class="req">*</span></label><input class="input" id="attTitle" placeholder="صورة البطاقة، تقرير أشعة خارجي، تحاليل…"></div>
+              <div class="seg" id="attMode"><button type="button" data-mode="file" class="active" data-i="upload">ملف من الجهاز</button><button type="button" data-mode="cam" data-i="camera">تصوير بالكاميرا</button></div>
+              <div id="attFileBox" class="field"><input class="input" type="file" id="attFile" accept="image/*,application/pdf"></div>
+              <div id="attCamBox" class="camera-box stack" hidden>
+                <video id="camVideo" autoplay playsinline muted></video>
+                <img id="camShot" alt="الصورة الملتقطة" hidden>
+                <div class="row"><button class="btn grow" type="button" id="btnCamStart" data-i="play">تشغيل الكاميرا</button><button class="btn btn-dark grow" type="button" id="btnCamShot" data-i="camera">التقاط</button></div>
+              </div>
+              <button class="btn btn-primary" type="button" id="btnUpload" data-i="save">حفظ المرفق</button>
+            </div>
+            <div>
+              <div class="row between" style="margin-bottom:10px"><div class="label">مرفقات المريض</div><button class="btn btn-ghost btn-sm" type="button" id="btnReloadFiles" data-i="refresh">تحديث</button></div>
+              <div id="filesList" class="stack" style="gap:8px"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Tab: history -->
+        <div class="panel-body flush" data-pane="history" hidden>
+          <div class="section-label" style="padding:14px 18px 0">التذاكر والخدمات</div>
+          <div class="table-wrap"><table class="table cards" id="ticketsTable"><thead><tr><th>التاريخ</th><th>الدور</th><th>القسم والخدمة</th><th>العين</th><th>الطبيب</th><th>المبلغ</th><th>الحالة</th></tr></thead><tbody></tbody></table></div>
+          <div class="section-label" style="padding:14px 18px 0">الكشوفات الطبية</div>
+          <div class="table-wrap"><table class="table cards" id="visitsTable"><thead><tr><th>التاريخ</th><th>القسم</th><th>الطبيب</th><th>التشخيص</th></tr></thead><tbody></tbody></table></div>
+        </div>
+      </section>
     </div>
 
-    <footer class="begol-footer">
-        <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
-            <div>
-                <strong class="text-white">👁️ نظام بيجول لإدارة مراكز العيون (Begol Dark Edition)</strong>
-                <span class="mx-1">•</span>
-                <span>مركز حبشي التخصصي للعيون</span>
-                <span class="mx-1">•</span>
-                <span class="text-muted">جميع الحقوق محفوظة © 2026</span>
-            </div>
-            <div>
-                <span class="me-2">تطوير وبرمجة:</span>
-                <span class="andy-badge">آندي (Andy)</span>
-            </div>
-        </div>
-    </footer>
+    <!-- side column -->
+    <aside class="panel sticky-side">
+      <div class="panel-head">
+        <div class="panel-title" id="todayTitle"></div>
+        <button class="btn-icon" id="btnReloadToday" type="button" aria-label="تحديث" data-i="refresh"></button>
+      </div>
+      <div class="panel-body flush" style="max-height:70vh;overflow:auto"><ul class="list" id="todayList"></ul></div>
+    </aside>
+  </div>
 
-    <script>
-        let cachedServices = [];
-
-        window.onload = async function() {
-            document.getElementById('lblUserBadge').innerText = `👤 ${sessionStorage.getItem('fullName') || 'موظف الاستقبال'}`;
-            await loadDoctors();
-            await loadServicesForDept();
-            await searchPatients();
-            await loadTodayQueue();
-        };
-
-        function logout() {
-            sessionStorage.clear();
-            window.location.href = 'index.html';
-        }
-
-        async function loadDoctors() {
-            try {
-                const { data } = await db.from('Users').select('FullName, Roles(RoleName)').eq('IsActive', true);
-                const docs = (data || []).filter(u => ['doctor', 'consultant', 'resident', 'specialist'].includes((u.Roles?.RoleName || '').toLowerCase()));
-                const sel = document.getElementById('ticketDoctor');
-                sel.innerHTML = '<option value="">-- عيادة عامة (أي طبيب متاح) --</option>';
-                docs.forEach(d => sel.innerHTML += `<option value="${d.FullName}">د. ${d.FullName}</option>`);
-            } catch (e) { }
-        }
-
-        async function loadServicesForDept() {
-            const dept = document.getElementById('ticketDept').value;
-            try {
-                const { data } = await db.from('ClinicServices').select('*').eq('Category', dept).eq('IsActive', true);
-                cachedServices = data || [];
-                const sel = document.getElementById('ticketService');
-                sel.innerHTML = '';
-                if (cachedServices.length === 0) {
-                    sel.innerHTML = `<option value="كشف عيون عام">كشف عيون عام</option>`;
-                } else {
-                    cachedServices.forEach(s => {
-                        sel.innerHTML += `<option value="${s.ServiceName}" data-price="${s.Price}">${s.ServiceName} (${s.Price} ج.م)</option>`;
-                    });
-                }
-                updateServicePrice();
-            } catch (e) { }
-        }
-
-        document.getElementById('ticketService').addEventListener('change', updateServicePrice);
-        function updateServicePrice() {
-            const sel = document.getElementById('ticketService');
-            const opt = sel.options[sel.selectedIndex];
-            if (opt && opt.dataset.price) {
-                document.getElementById('ticketPrice').value = opt.dataset.price;
-            }
-        }
-
-        async function savePatient() {
-            const pId = parseInt(document.getElementById('pId').value || '0');
-            const fullName = document.getElementById('pFullName').value.trim();
-            const mobile = document.getElementById('pMobile').value.trim();
-            const nationalId = document.getElementById('pNationalId').value.trim() || null;
-            const age = parseInt(document.getElementById('pAge').value || '0') || null;
-            const gender = document.getElementById('pGender').value;
-
-            if (!fullName || !mobile) { alert('الاسم بالكامل ورقم الهاتف مطلوبان!'); return; }
-
-            const payload = {
-                FullName: fullName,
-                Mobile1: mobile,
-                NationalID: nationalId,
-                Age: age,
-                Gender: gender,
-                FirstNameAr: fullName.split(' ')[0] || fullName
-            };
-
-            try {
-                if (pId > 0) {
-                    await db.from('Patients').update(payload).eq('PatientID', pId);
-                    alert('✅ تم تعديل بيانات المريض بنجاح!');
-                } else {
-                    const { data, error } = await db.from('Patients').insert([payload]).select('PatientID, FullName').single();
-                    if (error) throw error;
-                    alert('✅ تم فتح ملف المريض الجديد بنجاح!');
-                    selectPatientForTicket(data.PatientID, data.FullName);
-                }
-                resetPatientForm();
-                searchPatients();
-            } catch (err) {
-                alert('خطأ أثناء حفظ المريض: ' + err.message);
-            }
-        }
-
-        async function searchPatients() {
-            const q = document.getElementById('txtSearch').value.trim();
-            try {
-                let query = db.from('Patients').select('*').not('FullName', 'ilike', '%[مدمج]%').order('PatientID', { ascending: false }).limit(15);
-                if (q) {
-                    query = query.or(`FullName.ilike.%${q}%,Mobile1.ilike.%${q}%,NationalID.ilike.%${q}%`);
-                }
-
-                const { data } = await query;
-                const tbody = document.getElementById('patientsTableBody');
-                tbody.innerHTML = '';
-
-                if (!data || data.length === 0) {
-                    tbody.innerHTML = '<tr><td colspan="6" class="text-muted py-4">لم يتم العثور على أي ملفات مطابقة</td></tr>';
-                    return;
-                }
-
-                data.forEach(p => {
-                    tbody.innerHTML += `
-                        <tr>
-                            <td class="fw-bold text-info">#${p.PatientID}</td>
-                            <td class="fw-bold text-white text-start ps-3">${p.FullName}</td>
-                            <td>${p.Mobile1 || '-'}</td>
-                            <td>${p.NationalID || '-'}</td>
-                            <td>${p.Age || '-'}</td>
-                            <td>
-                                <button class="btn btn-sm btn-outline-success py-0 px-2 fw-bold me-1" onclick="selectPatientForTicket(${p.PatientID}, '${p.FullName}')">🎟️ اختيار</button>
-                                <button class="btn btn-sm btn-outline-info py-0 px-2" onclick="editPatient(${JSON.stringify(p).replace(/"/g, '&quot;')})">✏️</button>
-                            </td>
-                        </tr>`;
-                });
-            } catch (e) { }
-        }
-
-        function editPatient(p) {
-            document.getElementById('pId').value = p.PatientID;
-            document.getElementById('pFullName').value = p.FullName;
-            document.getElementById('pMobile').value = p.Mobile1 || '';
-            document.getElementById('pNationalId').value = p.NationalID || '';
-            document.getElementById('pAge').value = p.Age || '';
-            document.getElementById('pGender').value = p.Gender || 'ذكر';
-            document.getElementById('patientFormTitle').innerText = `✏️ تعديل ملف: #${p.PatientID}`;
-            document.getElementById('btnSavePatient').innerText = '💾 حفظ التعديلات';
-        }
-
-        function resetPatientForm() {
-            document.getElementById('pId').value = '0';
-            document.getElementById('pFullName').value = '';
-            document.getElementById('pMobile').value = '';
-            document.getElementById('pNationalId').value = '';
-            document.getElementById('pAge').value = '';
-            document.getElementById('patientFormTitle').innerText = '➕ فتح ملف مريض جديد';
-            document.getElementById('btnSavePatient').innerText = '💾 حفظ ملف المريض';
-        }
-
-        function selectPatientForTicket(id, name) {
-            document.getElementById('ticketPatientId').value = id;
-            document.getElementById('ticketPatientDisplay').value = `${name} (كود: #${id})`;
-        }
-
-        async function issueQueueTicket() {
-            const patientId = parseInt(document.getElementById('ticketPatientId').value || '0');
-            const clinic = document.getElementById('ticketDept').value;
-            const serviceType = document.getElementById('ticketService').value;
-            const eyeSide = document.getElementById('ticketEyeSide').value;
-            const price = parseFloat(document.getElementById('ticketPrice').value || 0);
-            const doctorName = document.getElementById('ticketDoctor').value;
-
-            if (patientId <= 0) { alert('يرجى اختيار مريض من القائمة أولاً!'); return; }
-
-            try {
-                const res = await api.queue.bookTicket(patientId, clinic, serviceType, eyeSide, price, doctorName);
-                if (res.success) {
-                    alert(`✅ تم إصدار التذكرة بنجاح!\nرقم الدور: (${res.queueNumber})\nتم إرسال المريض لشاشة الدكتور فوراً.`);
-                    document.getElementById('ticketPatientId').value = '0';
-                    document.getElementById('ticketPatientDisplay').value = '';
-                    await loadTodayQueue();
-                }
-            } catch (err) {
-                alert('خطأ أثناء إصدار التذكرة: ' + err.message);
-            }
-        }
-
-        async function loadTodayQueue() {
-            const today = new Date().toISOString().split('T')[0];
-            const tbody = document.getElementById('todayQueueBody');
-            try {
-                const { data } = await db.from('PatientQueue')
-                    .select('*, Patients(FullName)')
-                    .gte('ArrivedTime', today)
-                    .order('QueueNumber', { ascending: false })
-                    .limit(20);
-
-                tbody.innerHTML = '';
-                if (!data || data.length === 0) {
-                    tbody.innerHTML = '<tr><td colspan="6" class="text-muted py-3">لا توجد تذاكر مسجلة اليوم حتى الآن</td></tr>';
-                    return;
-                }
-
-                data.forEach(q => {
-                    let stBadge = '<span class="badge bg-warning text-dark">انتظار</span>';
-                    if (q.Status === 'Dilating') stBadge = '<span class="badge bg-warning bg-opacity-25 text-warning border border-warning">توسيع ⏳</span>';
-                    else if (q.Status === 'DilationReady') stBadge = '<span class="badge bg-info bg-opacity-25 text-info border border-info">جاهز بعد التوسيع ✅</span>';
-                    else if (q.Status === 'Done') stBadge = '<span class="badge bg-success bg-opacity-25 text-success border border-success">تم الكشف ✔️</span>';
-
-                    tbody.innerHTML += `
-                        <tr>
-                            <td class="fw-bold fs-6 text-info">${q.QueueNumber}</td>
-                            <td class="fw-bold text-white text-start ps-3">${q.Patients?.FullName || 'مريض'}</td>
-                            <td><span class="badge bg-dark border border-secondary">${q.Department}</span></td>
-                            <td class="small text-slate-300">${q.ServiceType || '-'}</td>
-                            <td>${q.DoctorName ? 'د. ' + q.DoctorName : 'عام'}</td>
-                            <td>${stBadge}</td>
-                        </tr>`;
-                });
-            } catch (e) { }
-        }
-    </script>
+  <!-- Advanced search -->
+  <dialog class="modal wide" id="searchModal">
+    <div class="modal-head"><div class="modal-title">بحث متقدم عن ملف مريض</div><button class="btn-icon" data-close aria-label="إغلاق" data-i="x"></button></div>
+    <div class="modal-body">
+      <form id="advForm" class="grid g-4">
+        <div class="field"><label for="sName1">الاسم الأول</label><input class="input" id="sName1"></div>
+        <div class="field"><label for="sName2">الاسم الثاني</label><input class="input" id="sName2"></div>
+        <div class="field"><label for="sName3">الاسم الثالث</label><input class="input" id="sName3"></div>
+        <div class="field"><label for="sName4">اللقب</label><input class="input" id="sName4"></div>
+        <div class="field"><label for="sMobile">الموبايل</label><input class="input ltr" id="sMobile" inputmode="tel"></div>
+        <div class="field"><label for="sNid">الرقم القومي</label><input class="input ltr" id="sNid" inputmode="numeric"></div>
+        <div class="field"><label for="sId">رقم الملف</label><input class="input ltr" id="sId" inputmode="numeric"></div>
+        <div class="field" style="justify-content:flex-end"><button class="btn btn-primary" id="btnAdvSearch" type="submit" data-i="search">بحث</button></div>
+      </form>
+      <div class="row between" style="margin:18px 0 8px"><div class="label">النتائج</div><span class="chip" id="resultsCount">0</span></div>
+      <div class="panel"><div class="table-wrap"><table class="table cards" id="resultsTable"><thead><tr><th>الملف</th><th>الاسم</th><th>الموبايل</th><th>الرقم القومي</th><th>السن</th><th></th></tr></thead><tbody></tbody></table></div></div>
+    </div>
+  </dialog>
+</main>
 </body>
 </html>

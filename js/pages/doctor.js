@@ -1,0 +1,482 @@
+(async function () {
+  'use strict';
+  if (!window.B || !B.db) return;
+  const me = await B.boot('doctor');
+  const C = B.config;
+  const $ = B.$, esc = B.esc;
+
+  const state = {
+    dept: localStorage.getItem('begol-dept') || 'عيادة الكشف',
+    qtab: 'waiting', rows: [], finished: [],
+    sel: null,           // { patient, queue|null }
+    meds: [],
+    timer: null, timerStart: null, elapsed: 0,
+    refType: null
+  };
+  const isMobile = () => window.matchMedia('(max-width: 1180px)').matches;
+
+  $('#doctorSub').textContent = `${me.FullName}${me.Title ? ' • ' + me.Title : ''}`;
+  // Queue filter: all / my patients / a consultant's patients (residents preparing cases)
+  const doctorsList = (await B.run(null, () => B.rpc('list_doctors'))) || [];
+  const isDoctor = ['Consultant', 'Specialist', 'Resident'].includes(me.RoleName);
+  $('#cmbDocFilter').innerHTML = '<option value="">كل الحالات</option>' +
+    doctorsList.map((d) => `<option value="${esc(d.FullName)}">${d.FullName === me.FullName ? 'مرضاي فقط' : 'د. ' + esc(d.FullName)}</option>`).join('');
+  $('#cmbDocFilter').value = localStorage.getItem('begol-docfilter') ?? (isDoctor && me.RoleName !== 'Resident' ? me.FullName : '');
+  if (![...$('#cmbDocFilter').options].some((o) => o.value === $('#cmbDocFilter').value)) $('#cmbDocFilter').value = '';
+
+  // ------------------------------------------------------------------
+  // Department tabs
+  // ------------------------------------------------------------------
+  $('#deptTabs').innerHTML = C.departments.map((d) =>
+    `<button type="button" data-dept="${esc(d.id)}" class="${d.id === state.dept ? 'active' : ''}">${B.icon(d.icon)}${esc(d.label)}</button>`).join('');
+  $('#deptTabs').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-dept]');
+    if (!b) return;
+    if (state.sel && !confirmLeave()) return;
+    state.dept = b.dataset.dept;
+    localStorage.setItem('begol-dept', state.dept);
+    B.$$('#deptTabs button').forEach((x) => x.classList.toggle('active', x === b));
+    clearSelection();
+    loadQueue();
+  });
+
+  // Refraction inputs
+  const REF = ['SPH', 'CYL', 'AXIS', 'ADD', 'VA', 'IOP'];
+  const PH = { SPH: '0.00', CYL: '0.00', AXIS: '180', ADD: '+2.00', VA: '6/6', IOP: '15' };
+  ['od', 'os'].forEach((eye) => {
+    $(`#${eye}Grid`).innerHTML = REF.map((k) =>
+      `<div class="field"><label for="${eye}_${k}">${k}</label><input class="input" id="${eye}_${k}" placeholder="${PH[k]}" inputmode="${k === 'VA' ? 'text' : 'decimal'}"></div>`).join('');
+  });
+
+  // ------------------------------------------------------------------
+  // Queue
+  // ------------------------------------------------------------------
+  async function loadQueue() {
+    const rows = await B.q(B.db.from('PatientQueue')
+      .select('QueueID,QueueNumber,PatientID,Department,DoctorName,ServiceType,VisitType,EyeSide,Status,DilationType,DilationEye,ArrivedTime,DilationReadyAt,CalledAt')
+      .eq('VisitDate', B.today()).eq('Department', state.dept).order('QueueNumber'));
+    await B.attachPatients(rows);
+    const f = $('#cmbDocFilter').value;
+    const visible = rows.filter((r) => !f || !r.DoctorName || r.DoctorName === f);
+    state.rows = visible.filter((r) => r.Status !== 'Finished');
+    state.finished = visible.filter((r) => r.Status === 'Finished').reverse();
+    $('#cntWaiting').textContent = state.rows.length;
+    $('#cntFinished').textContent = state.finished.length;
+    renderQueue();
+  }
+
+  function renderQueue() {
+    const list = state.qtab === 'waiting' ? state.rows : state.finished;
+    const selQ = state.sel && state.sel.queue ? state.sel.queue.QueueID : null;
+    $('#queueList').innerHTML = list.length ? list.map((r) => {
+      const st = B.STATUS[r.Status] || {};
+      const wait = B.minutesSince(r.ArrivedTime);
+      return `<li><button class="list-item ${r.QueueID === selQ ? 'active' : ''}" data-q="${r.QueueID}">
+        <span class="lens ${st.lens || ''}">${r.QueueNumber}</span>
+        <span class="grow"><span class="li-title">${esc(r.patient.FullName)}</span>
+          <span class="li-sub">${esc(r.ServiceType || r.VisitType || '')}${r.DoctorName ? ' • د. ' + esc(r.DoctorName) : ''}</span></span>
+        <span class="stack" style="gap:4px;align-items:flex-end">${B.statusChip(r.Status)}${state.qtab === 'waiting' && wait != null ? `<span class="small faint num">${wait} د</span>` : ''}</span>
+      </button></li>`;
+    }).join('') : `<li class="empty">${B.icon(state.qtab === 'waiting' ? 'clock' : 'check-circle')}<div class="e-title">${state.qtab === 'waiting' ? 'لا يوجد مرضى في الانتظار' : 'لم يتم إنهاء أي حالة بعد'}</div><p>${state.qtab === 'waiting' ? 'سيظهر المرضى هنا تلقائياً عند قطع التذاكر من الاستقبال.' : ''}</p></li>`;
+  }
+
+  $('#queueTabs').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-q]');
+    if (!b) return;
+    state.qtab = b.dataset.q;
+    B.$$('#queueTabs button').forEach((x) => x.classList.toggle('active', x === b));
+    renderQueue();
+  });
+  $('#cmbDocFilter').addEventListener('change', () => { localStorage.setItem('begol-docfilter', $('#cmbDocFilter').value); loadQueue(); });
+
+  $('#queueList').addEventListener('click', async (e) => {
+    const b = e.target.closest('[data-q]');
+    if (!b) return;
+    const all = [...state.rows, ...state.finished];
+    const q = all.find((r) => String(r.QueueID) === b.dataset.q);
+    if (!q) return;
+    if (q.Status === 'Finished') {
+      if (await B.confirm(`إعادة المريض ${q.patient.FullName} إلى قائمة الانتظار؟`, { okText: 'إعادة للانتظار' })) {
+        await B.run(null, () => B.q(B.db.from('PatientQueue').update({ Status: 'Waiting' }).eq('QueueID', q.QueueID)), 'تمت إعادة المريض للانتظار');
+        state.qtab = 'waiting';
+        B.$$('#queueTabs button').forEach((x) => x.classList.toggle('active', x.dataset.q === 'waiting'));
+        await loadQueue();
+      }
+      return;
+    }
+    if (state.sel && state.sel.queue && state.sel.queue.QueueID === q.QueueID) return;
+    if (state.sel && !confirmLeave()) return;
+    selectPatient(q.patient, q);
+  });
+
+  // ------------------------------------------------------------------
+  // Selection
+  // ------------------------------------------------------------------
+  function dirty() {
+    if (!state.sel) return false;
+    const ids = ['txtComplaint', 'txtFindings', 'txtDiagnosis', 'scanReport', 'laserNotes', 'surgNotes'];
+    return state.meds.length > 0 || ids.some((id) => $('#' + id).value.trim());
+  }
+  function confirmLeave() {
+    return !dirty() || window.confirm('لم يتم حفظ الكشف الحالي. هل تريد ترك المريض بدون حفظ؟');
+  }
+  window.addEventListener('beforeunload', (e) => { if (dirty()) { e.preventDefault(); e.returnValue = ''; } });
+
+  async function selectPatient(patient, queue) {
+    // fetch full patient row for banner details
+    const full = await B.q(B.db.from('Patients').select('PatientID,FullName,Mobile1,NationalID,Age,Gender,PhotoData,InsuranceType,InsuranceCompany,Notes').eq('PatientID', patient.PatientID).maybeSingle());
+    state.sel = { patient: full || patient, queue: queue || null };
+    clearForm();
+    renderBanner();
+    $('#docToolbar').hidden = false;
+    $('#examForms').hidden = false;
+    showDeptForm();
+    renderQueue();
+    if (isMobile()) $('#examArea').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+
+  function clearSelection() {
+    state.sel = null;
+    clearForm();
+    renderBanner();
+    $('#docToolbar').hidden = true;
+    $('#examForms').hidden = true;
+    renderQueue();
+  }
+
+  function renderBanner() {
+    const b = $('#docBanner');
+    if (!state.sel) {
+      b.innerHTML = `<span class="avatar lg">${B.icon('stethoscope')}</span><div><div class="pb-name">اختر مريضاً من الطابور</div><div class="muted small">أو افتح ملفاً مباشرة من خانة البحث بالأعلى.</div></div>`;
+      return;
+    }
+    const p = state.sel.patient, q = state.sel.queue;
+    b.innerHTML = `${B.avatarHtml(p.FullName, p.PhotoData, 'lg')}
+      <div class="grow" style="min-width:200px"><div class="pb-name">${esc(p.FullName)}</div>
+        <div class="pb-meta">
+          ${p.Age ? `<span class="chip">${esc(p.Age)} سنة • ${esc(p.Gender || '')}</span>` : ''}
+          ${q ? `<span class="chip chip-iris">${esc(q.ServiceType || q.Department)}</span>` : '<span class="chip">فتح مباشر بدون تذكرة</span>'}
+          ${q && q.Department !== 'عيادة الكشف' && q.EyeSide ? B.eyeChip(q.EyeSide) : ''}
+          ${q ? B.statusChip(q.Status) : ''}
+          ${p.Notes ? `<span class="chip chip-red" title="${esc(p.Notes)}">${B.icon('alert')}ملاحظات</span>` : ''}
+        </div>
+        ${p.Notes ? `<div class="small" style="margin-top:6px;color:var(--red)">${esc(p.Notes)}</div>` : ''}</div>
+      <div class="pb-file">${q ? `<span class="lens lg ${(B.STATUS[q.Status] || {}).lens || ''}">${q.QueueNumber}</span>` : ''}
+        <div><div class="muted small">رقم الملف</div><div class="file-no num">${p.PatientID}</div></div></div>`;
+    renderDilation();
+  }
+
+  function renderDilation() {
+    const q = state.sel && state.sel.queue;
+    const s = $('#dilationStatus');
+    if (!q) { s.innerHTML = '<span class="chip">متاح مع التذكرة فقط</span>'; $('#btnDilation').disabled = true; return; }
+    $('#btnDilation').disabled = false;
+    if (q.Status === 'DilationOrdered') s.innerHTML = `<span class="chip chip-amber">${B.icon('clock')}بانتظار التمريض</span>`;
+    else if (q.Status === 'Dilating') s.innerHTML = `<span class="chip chip-amber">${B.icon('droplet')}جاري التوسيع</span>`;
+    else if (q.Status === 'DilationReady') s.innerHTML = `<span class="chip chip-green">${B.icon('check')}اكتمل التوسيع</span>`;
+    else s.innerHTML = '<span class="chip">لم يُطلب توسيع</span>';
+  }
+
+  function showDeptForm() {
+    const dept = state.sel && state.sel.queue ? state.sel.queue.Department : state.dept;
+    B.$$('#examForms [data-dept]').forEach((el) => (el.hidden = el.dataset.dept !== dept));
+    $('#btnSave').innerHTML = B.icon('check') + (dept === 'وحدة العمليات' ? 'إنهاء العملية وحفظ التقرير' : 'حفظ الكشف وإنهاء الزيارة');
+  }
+  const currentDept = () => (state.sel && state.sel.queue ? state.sel.queue.Department : state.dept);
+
+  function clearForm() {
+    B.$$('#examForms textarea').forEach((t) => (t.value = ''));
+    B.$$('#odGrid input, #osGrid input').forEach((i) => (i.value = ''));
+    $('#ipd').value = '';
+    $('#scanType').value = ''; $('#surgProc').value = '';
+    ['laserEnergy', 'laserSpot', 'laserShots', 'laserIop', 'iolModel', 'iolPower', 'iolSerial'].forEach((id) => ($('#' + id).value = ''));
+    state.meds = [];
+    renderMeds();
+    stopTimer(true);
+  }
+
+  // ------------------------------------------------------------------
+  // Medications
+  // ------------------------------------------------------------------
+  let medCatalog = [];
+  async function loadMedCatalog() {
+    medCatalog = await B.q(B.db.from('Medications').select('TradeName,DefaultDose,Instructions,Category').eq('IsActive', true).order('TradeName'));
+    $('#medsList').innerHTML = medCatalog.map((m) => `<option value="${esc(m.TradeName)}">${esc(m.Category || '')}</option>`).join('');
+  }
+  $('#medName').addEventListener('change', () => {
+    const m = medCatalog.find((x) => x.TradeName === $('#medName').value.trim());
+    if (m) { if (m.DefaultDose && !$('#medDose').value) $('#medDose').value = m.DefaultDose; if (m.Instructions && !$('#medInst').value) $('#medInst').value = m.Instructions; }
+  });
+  $('#medForm').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const name = $('#medName').value.trim();
+    if (!name) { $('#medName').focus(); return; }
+    state.meds.push({ name, eye: $('#medEye').value, dose: $('#medDose').value.trim() || 'حسب التعليمات', dur: $('#medDur').value.trim() || 'أسبوع', inst: $('#medInst').value.trim() });
+    ['medName', 'medDose', 'medDur', 'medInst'].forEach((id) => ($('#' + id).value = ''));
+    renderMeds();
+    $('#medName').focus();
+  });
+  function renderMeds() {
+    $('#medsCount').textContent = `${state.meds.length} دواء`;
+    $('#medsTable tbody').innerHTML = state.meds.length ? state.meds.map((m, i) => `<tr>
+      <td data-label="#">${i + 1}</td><td data-label="الدواء"><b>${esc(m.name)}</b>${m.inst ? `<div class="small muted">${esc(m.inst)}</div>` : ''}</td>
+      <td data-label="العين">${B.eyeChip(m.eye)}</td><td data-label="الجرعة">${esc(m.dose)}</td><td data-label="المدة">${esc(m.dur)}</td>
+      <td class="actions"><button class="btn-icon" data-del="${i}" aria-label="حذف">${B.icon('trash')}</button></td></tr>`).join('')
+      : `<tr><td colspan="6" class="muted small" style="text-align:center">لم تتم إضافة أدوية بعد</td></tr>`;
+  }
+  $('#medsTable').addEventListener('click', (e) => { const b = e.target.closest('[data-del]'); if (b) { state.meds.splice(+b.dataset.del, 1); renderMeds(); } });
+
+  // ------------------------------------------------------------------
+  // Actions on queue ticket
+  // ------------------------------------------------------------------
+  $('#btnDilation').addEventListener('click', (e) => B.run(e.currentTarget, async () => {
+    const q = state.sel.queue;
+    await B.q(B.db.from('PatientQueue').update({ Status: 'DilationOrdered', DilationType: $('#cmbDilationType').value, DilationEye: $('#cmbDilationEye').value }).eq('QueueID', q.QueueID));
+    q.Status = 'DilationOrdered';
+    renderBanner();
+    loadQueue();
+  }, 'تم إرسال أمر التوسيع للتمريض'));
+
+  $('#btnCall').addEventListener('click', (e) => B.run(e.currentTarget, async () => {
+    const q = state.sel.queue;
+    if (!q) throw new Error('النداء متاح للمرضى الذين لديهم تذكرة اليوم');
+    await B.q(B.db.from('PatientQueue').update({ CalledAt: new Date().toISOString(), DoctorName: q.DoctorName || me.FullName }).eq('QueueID', q.QueueID));
+  }, 'تم نداء المريض على شاشة الانتظار'));
+
+  $('#btnDismiss').addEventListener('click', async () => {
+    const q = state.sel.queue;
+    if (!q) { clearSelection(); return; }
+    if (!(await B.confirm('إنهاء زيارة هذا المريض وإخفاؤه من الطابور بدون حفظ كشف؟', { danger: true, okText: 'إنهاء بدون حفظ' }))) return;
+    await B.run(null, () => B.q(B.db.from('PatientQueue').update({ Status: 'Finished' }).eq('QueueID', q.QueueID)), 'تم إنهاء الزيارة');
+    clearSelection(); loadQueue();
+  });
+
+  const pick = (map) => { const o = {}; Object.entries(map).forEach(([k, id]) => { const v = $('#' + id).value.trim(); if (v) o[k] = v; }); return Object.keys(o).length ? o : null; };
+  const laserData = () => pick({ energy: 'laserEnergy', spot: 'laserSpot', shots: 'laserShots', postIOP: 'laserIop' });
+  const iolData = () => pick({ iolModel: 'iolModel', iolPower: 'iolPower', iolSerial: 'iolSerial' });
+  const dataLine = (d, labels) => (d ? Object.entries(d).map(([k, v]) => `${labels[k] || k}: <span class="ltr">${esc(v)}</span>`).join(' &nbsp;|&nbsp; ') : '');
+  const LASER_LBL = { energy: 'الطاقة', spot: 'حجم البقعة', shots: 'الطلقات', postIOP: 'الضغط بعد الجلسة' };
+  const IOL_LBL = { iolModel: 'العدسة', iolPower: 'القوة', iolSerial: 'المسلسل' };
+
+  function refraction() {
+    const r = { lens: $('#lensType').value, ipd: $('#ipd').value.trim() };
+    ['od', 'os'].forEach((eye) => { r[eye] = {}; REF.forEach((k) => { const v = $(`#${eye}_${k}`).value.trim(); if (v) r[eye][k] = v; }); });
+    const has = r.ipd || Object.keys(r.od).length || Object.keys(r.os).length;
+    return has ? r : null;
+  }
+
+  $('#btnSave').addEventListener('click', (e) => B.run(e.currentTarget, async () => {
+    const dept = currentDept();
+    const p = state.sel.patient, q = state.sel.queue;
+    const payload = { PatientID: p.PatientID, QueueID: q ? q.QueueID : null, Department: dept };
+    if (dept === 'عيادة الكشف') {
+      Object.assign(payload, { Complaint: $('#txtComplaint').value.trim(), Findings: $('#txtFindings').value.trim(), Diagnosis: $('#txtDiagnosis').value.trim(), Refraction: refraction(), Prescription: state.meds });
+      if (!payload.Diagnosis && !payload.Findings && !state.meds.length && !payload.Refraction) throw new Error('اكتب التشخيص أو الفحص أو أضف روشتة قبل الحفظ.');
+    } else if (dept === 'وحدة الفحوصات') {
+      if (!$('#scanReport').value.trim()) throw new Error('اكتب نتائج الفحص أولاً.');
+      Object.assign(payload, { ProcedureName: $('#scanType').value.trim(), ProcedureEye: $('#scanEye').value, Findings: $('#scanReport').value.trim(), Diagnosis: 'تقرير فحص: ' + $('#scanType').value.trim() });
+    } else if (dept === 'وحدة الليزر') {
+      Object.assign(payload, { ProcedureName: $('#laserType').value.trim(), ProcedureEye: $('#laserEye').value, Findings: $('#laserNotes').value.trim(), Diagnosis: 'جلسة ليزر: ' + $('#laserType').value.trim(), ProcedureData: laserData() });
+    } else {
+      if (!$('#surgProc').value.trim()) throw new Error('اكتب اسم العملية.');
+      Object.assign(payload, { ProcedureName: $('#surgProc').value.trim(), ProcedureEye: $('#surgEye').value, Anesthesia: $('#surgAnes').value, Findings: $('#surgNotes').value.trim(), Diagnosis: 'عملية: ' + $('#surgProc').value.trim(), DurationMinutes: state.elapsed ? Math.max(1, Math.round(state.elapsed / 60)) : null, ProcedureData: iolData() });
+    }
+    await B.rpc('save_visit', { p: payload });
+    stopTimer(true);
+    state.meds = [];
+    B.toast('تم حفظ الكشف وإنهاء الزيارة', 'success');
+    clearSelection();
+    loadQueue();
+  }));
+
+  // ------------------------------------------------------------------
+  // Surgery timer
+  // ------------------------------------------------------------------
+  function tick() {
+    state.elapsed = Math.floor((Date.now() - state.timerStart) / 1000);
+    const h = String(Math.floor(state.elapsed / 3600)).padStart(2, '0');
+    const m = String(Math.floor((state.elapsed % 3600) / 60)).padStart(2, '0');
+    const s = String(state.elapsed % 60).padStart(2, '0');
+    $('#surgTimer').textContent = `${h}:${m}:${s}`;
+  }
+  function stopTimer(reset) {
+    if (state.timer) clearInterval(state.timer);
+    state.timer = null;
+    if (reset) { state.elapsed = 0; $('#surgTimer').textContent = '00:00:00'; }
+    $('#btnSurgTimer').innerHTML = B.icon('play') + 'بدء العملية';
+    $('#btnSurgTimer').className = 'btn btn-sm btn-primary';
+  }
+  $('#btnSurgTimer').addEventListener('click', () => {
+    if (state.timer) { stopTimer(false); return; }
+    state.timerStart = Date.now() - state.elapsed * 1000;
+    state.timer = setInterval(tick, 1000);
+    $('#btnSurgTimer').innerHTML = B.icon('stop') + 'إيقاف المؤقت';
+    $('#btnSurgTimer').className = 'btn btn-sm btn-danger';
+  });
+
+  // ------------------------------------------------------------------
+  // Printing
+  // ------------------------------------------------------------------
+  function metaBlock() {
+    const p = state.sel.patient;
+    return `<div class="meta"><div><b>المريض:</b> ${esc(p.FullName)}</div><div><b>رقم الملف:</b> <span class="ltr">${p.PatientID}</span></div>
+      <div><b>السن:</b> ${esc(p.Age || '—')}</div><div><b>التاريخ:</b> ${B.fmtDate(new Date())}</div></div>`;
+  }
+  const signBlock = () => `<div class="sign"><div>توقيع الطبيب<br><b>${esc(me.FullName)}</b></div><div>ختم المركز</div></div>
+    <div class="foot">${esc(C.clinicName)} • ${esc(C.systemNameEn)}</div>`;
+
+  $('#btnPrintRx').addEventListener('click', () => {
+    if (!state.meds.length) { B.toast('أضف الأدوية للروشتة أولاً', 'warn'); return; }
+    B.print(`${B.letterhead('روشتة علاجية', 'PRESCRIPTION')}${metaBlock()}
+      ${$('#txtDiagnosis').value.trim() ? `<div class="box"><h4>التشخيص</h4>${esc($('#txtDiagnosis').value.trim())}</div>` : ''}
+      <div class="rx">℞</div>
+      ${state.meds.map((m, i) => `<div class="med"><b class="ltr">${i + 1}. ${esc(m.name)}</b><div>${esc(m.eye)} — ${esc(m.dose)} — لمدة ${esc(m.dur)}${m.inst ? ' — ' + esc(m.inst) : ''}</div></div>`).join('')}
+      ${signBlock()}`, { title: 'روشتة' });
+  });
+
+  $('#btnPrintGlasses').addEventListener('click', () => {
+    const r = refraction();
+    if (!r) { B.toast('اكتب مقاسات النظارة أولاً', 'warn'); return; }
+    const row = (eye, label, cls) => `<tr><th class="${cls}">${label}</th>${REF.map((k) => `<td class="ltr">${esc((r[eye] || {})[k] || '—')}</td>`).join('')}</tr>`;
+    B.print(`${B.letterhead('كارت مقاس النظارة', 'GLASSES PRESCRIPTION')}${metaBlock()}
+      <table><tr><th></th>${REF.map((k) => `<th>${k}</th>`).join('')}</tr>${row('od', 'العين اليمنى OD', 'od')}${row('os', 'العين اليسرى OS', 'os')}</table>
+      <div class="box"><b>IPD:</b> <span class="ltr">${esc(r.ipd || '—')} mm</span> &nbsp; | &nbsp; <b>نوع العدسة:</b> ${esc($('#lensType').selectedOptions[0].text)}</div>
+      ${signBlock()}`, { title: 'كارت النظارة' });
+  });
+
+  function printReport(titleAr, titleEn, procLabel, proc, eye, body, extra) {
+    B.print(`${B.letterhead(titleAr, titleEn)}${metaBlock()}
+      <div class="box"><h4>${procLabel}</h4><b>${esc(proc || '—')}</b> &nbsp; — &nbsp; ${esc(eye || '')}${extra || ''}</div>
+      <div class="box"><h4>التقرير</h4><div class="pre">${esc(body || '—')}</div></div>${signBlock()}`, { title: titleAr });
+  }
+  $('#btnPrintScan').addEventListener('click', () => printReport('تقرير فحص وأشعة', 'INVESTIGATION REPORT', 'الفحص', $('#scanType').value, $('#scanEye').value, $('#scanReport').value));
+  $('#btnPrintLaser').addEventListener('click', () => printReport('تقرير جلسة ليزر', 'LASER REPORT', 'الجلسة', $('#laserType').value, $('#laserEye').value, $('#laserNotes').value,
+    laserData() ? `<div>${dataLine(laserData(), LASER_LBL)}</div>` : ''));
+  $('#btnPrintSurg').addEventListener('click', () => printReport('تقرير عملية جراحية', 'OPERATIVE REPORT', 'العملية', $('#surgProc').value, $('#surgEye').value, $('#surgNotes').value,
+    ` <div>التخدير: ${esc($('#surgAnes').value)}${state.elapsed ? ` — المدة: ${Math.max(1, Math.round(state.elapsed / 60))} دقيقة` : ''}</div>${iolData() ? `<div>${dataLine(iolData(), IOL_LBL)}</div>` : ''}`));
+
+  // ------------------------------------------------------------------
+  // Referrals / orders
+  // ------------------------------------------------------------------
+  const REF_TYPES = {
+    scans:   { title: 'طلب فحوصات وأشعة', titleEn: 'INVESTIGATION REQUEST', label: 'الفحص المطلوب', list: 'scansList', eye: true },
+    labs:    { title: 'طلب تحاليل معملية', titleEn: 'LABORATORY REQUEST', label: 'التحاليل المطلوبة', list: 'labsList', eye: false },
+    doctor:  { title: 'خطاب تحويل لطبيب', titleEn: 'MEDICAL REFERRAL', label: '', list: '', eye: false },
+    surgery: { title: 'قرار عملية جراحية', titleEn: 'SURGICAL ORDER', label: 'العملية المقررة', list: 'surgeriesList', eye: true, anes: true }
+  };
+  B.$$('[data-ref]').forEach((b) => b.addEventListener('click', () => openRef(b.dataset.ref)));
+  function openRef(type) {
+    const t = REF_TYPES[type];
+    state.refType = type;
+    $('#refTitle').textContent = t.title;
+    $('#refDoctorBox').hidden = type !== 'doctor';
+    $('#refTargetBox').hidden = type === 'doctor';
+    $('#refTargetLabel').textContent = t.label;
+    $('#refTarget').setAttribute('list', t.list);
+    $('#refTarget').value = '';
+    $('#refEyeBox').hidden = !t.eye;
+    $('#refAnesBox').hidden = !t.anes;
+    $('#refDiagnosis').value = $('#txtDiagnosis').value.trim();
+    $('#refDetails').value = type === 'doctor' ? 'نرجو التكرم بمناظرة الحالة وإفادتنا بالرأي، مع وافر الشكر.' : '';
+    B.modal('refModal').open();
+  }
+  const splitBi = (s) => { const [en, ar] = String(s || '').split('|').map((x) => x.trim()); return { en: en || '', ar: ar || '' }; };
+
+  $('#btnRefSave').addEventListener('click', (e) => B.run(e.currentTarget, async () => {
+    const type = state.refType, t = REF_TYPES[type], p = state.sel.patient;
+    const target = type === 'doctor' ? splitBi($('#refSpecialty').value) : splitBi($('#refTarget').value);
+    if (type !== 'doctor' && !target.en) throw new Error('حدد المطلوب أولاً.');
+    if (type === 'doctor' && !$('#refDoctor').value.trim() && !target.en) throw new Error('اكتب اسم الطبيب أو التخصص.');
+    const order = {
+      PatientID: p.PatientID, QueueID: state.sel.queue ? state.sel.queue.QueueID : null, OrderType: type,
+      TitleEn: target.en, TitleAr: target.ar, Eye: t.eye ? $('#refEye').value : null, Anesthesia: t.anes ? $('#refAnes').value : null,
+      Diagnosis: $('#refDiagnosis').value.trim(), Details: $('#refDetails').value.trim(),
+      ReferredDoctor: type === 'doctor' ? $('#refDoctor').value.trim() : null, CreatedBy: me.FullName, CreatedByUserID: me.UserID
+    };
+    await B.q(B.db.from('MedicalOrders').insert(order));
+    B.modal('refModal').close();
+    B.toast('تم حفظ الطلب في ملف المريض', 'success');
+    B.print(`${B.letterhead(t.title, t.titleEn)}${metaBlock()}
+      ${type === 'doctor' ? `<div class="box"><h4>إلى الزميل</h4><b>د. ${esc(order.ReferredDoctor || '')}</b> — ${esc(target.ar || target.en)}</div>`
+                          : `<div class="box"><h4>${esc(t.label)}</h4><div style="font-size:16px;font-weight:700" class="ltr">${esc(target.en)}</div>${target.ar ? `<div>${esc(target.ar)}</div>` : ''}
+                             ${order.Eye ? `<div>العين: ${esc(order.Eye)}</div>` : ''}${order.Anesthesia ? `<div>التخدير: ${esc(order.Anesthesia)}</div>` : ''}</div>`}
+      ${order.Diagnosis ? `<div class="box"><h4>التشخيص</h4>${esc(order.Diagnosis)}</div>` : ''}
+      <div class="box"><h4>ملاحظات</h4><div class="pre">${esc(order.Details || '—')}</div></div>${signBlock()}`, { title: t.title });
+  }));
+
+  // ------------------------------------------------------------------
+  // Medical history
+  // ------------------------------------------------------------------
+  $('#btnHistory').addEventListener('click', () => B.run(null, async () => {
+    const p = state.sel.patient;
+    $('#historyTitle').textContent = `السجل الطبي — ${p.FullName}`;
+    $('#historyBody').innerHTML = '<div class="skeleton"></div>';
+    B.modal('historyModal').open();
+    const [visits, orders] = await Promise.all([
+      B.q(B.db.from('Visits').select('*').eq('PatientID', p.PatientID).order('CreatedAt', { ascending: false }).limit(50)),
+      B.q(B.db.from('MedicalOrders').select('*').eq('PatientID', p.PatientID).order('CreatedAt', { ascending: false }).limit(50))
+    ]);
+    const refLine = (r) => {
+      if (!r) return '';
+      const fmt = (o) => Object.entries(o || {}).map(([k, v]) => `${k} ${esc(v)}`).join(' / ') || '—';
+      return `<div class="small"><span class="chip chip-od">OD</span> <span class="ltr">${fmt(r.od)}</span> &nbsp; <span class="chip chip-os">OS</span> <span class="ltr">${fmt(r.os)}</span>${r.ipd ? ` &nbsp; IPD <span class="ltr">${esc(r.ipd)}</span>` : ''}</div>`;
+    };
+    $('#historyBody').innerHTML = `
+      <div class="section-label">الزيارات (${visits.length})</div>
+      ${visits.length ? visits.map((v) => `<div class="panel" style="padding:12px 14px;margin-bottom:10px">
+        <div class="row between"><b>${B.fmtDate(v.VisitDate)} — ${esc(v.Department || '')}</b><span class="small muted">${esc(v.DoctorName || '')}</span></div>
+        ${v.Diagnosis ? `<div><b>التشخيص:</b> ${esc(v.Diagnosis)}</div>` : ''}
+        ${v.Complaint ? `<div class="small muted">الشكوى: ${esc(v.Complaint)}</div>` : ''}
+        ${v.Findings ? `<div class="small" style="white-space:pre-wrap">${esc(v.Findings)}</div>` : ''}
+        ${refLine(v.Refraction)}
+        ${v.ProcedureData ? `<div class="small">${dataLine(v.ProcedureData, { ...LASER_LBL, ...IOL_LBL })}</div>` : ''}
+        ${Array.isArray(v.Prescription) && v.Prescription.length ? `<div class="small" style="margin-top:4px">${B.icon('pill')} ${v.Prescription.map((m) => esc(m.name) + ' (' + esc(m.dose) + ')').join('، ')}</div>` : ''}
+      </div>`).join('') : '<p class="muted">لا توجد زيارات سابقة.</p>'}
+      <div class="section-label">الطلبات والتحويلات (${orders.length})</div>
+      ${orders.length ? `<div class="table-wrap"><table class="table cards"><thead><tr><th>التاريخ</th><th>النوع</th><th>المطلوب</th><th>الطبيب</th></tr></thead><tbody>
+        ${orders.map((o) => `<tr><td data-label="التاريخ">${B.fmtDate(o.CreatedAt)}</td><td data-label="النوع">${esc((REF_TYPES[o.OrderType] || {}).title || o.OrderType)}</td>
+          <td data-label="المطلوب"><span class="ltr">${esc(o.TitleEn || o.ReferredDoctor || '')}</span></td><td data-label="الطبيب">${esc(o.CreatedBy || '')}</td></tr>`).join('')}
+        </tbody></table></div>` : '<p class="muted">لا توجد طلبات.</p>'}`;
+  }));
+
+  // ------------------------------------------------------------------
+  // Direct open
+  // ------------------------------------------------------------------
+  $('#docSearchForm').addEventListener('submit', (e) => {
+    e.preventDefault();
+    B.run(null, async () => {
+      const term = $('#txtDocSearch').value.trim();
+      if (!term) return;
+      let q = B.db.from('Patients').select('PatientID,FullName,Mobile1').eq('IsArchived', false).limit(1);
+      if (/^\d{1,7}$/.test(term)) q = q.eq('PatientID', +term);
+      else if (/^[\d+]+$/.test(term)) q = q.ilike('Mobile1', `%${term}%`);
+      else q = q.ilike('FullName', `%${term.replace(/\s+/g, '%')}%`);
+      const rows = await B.q(q);
+      if (!rows.length) throw new Error('لم يتم العثور على ملف بهذه البيانات');
+      if (state.sel && !confirmLeave()) return;
+      const todayQ = state.rows.find((r) => r.PatientID === rows[0].PatientID);
+      await selectPatient(rows[0], todayQ || null);
+      $('#txtDocSearch').value = '';
+    });
+  });
+
+  $('#btnBackToQueue').addEventListener('click', () => $('#queuePanel').scrollIntoView({ behavior: 'smooth' }));
+
+  // ------------------------------------------------------------------
+  renderBanner();
+  renderMeds();
+  B.run(null, loadMedCatalog);
+  await B.run(null, loadQueue);
+  B.live('PatientQueue', async () => {
+    await loadQueue().catch(() => {});
+    if (state.sel && state.sel.queue) {
+      const fresh = state.rows.find((r) => r.QueueID === state.sel.queue.QueueID);
+      if (fresh && fresh.Status !== state.sel.queue.Status) {
+        const was = state.sel.queue.Status;
+        state.sel.queue.Status = fresh.Status;
+        renderBanner();
+        if (fresh.Status === 'DilationReady' && was !== 'DilationReady') B.toast(`${fresh.patient.FullName}: اكتمل توسيع الحدقة`, 'info');
+      }
+    }
+  }, 20000);
+})();

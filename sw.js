@@ -1,0 +1,63 @@
+/**
+ * Begol service worker.
+ * - App shell (HTML/CSS/JS/icons) is cached so the app opens instantly and installs as a PWA.
+ * - Own pages/files: network first (always fresh after a deploy), cache as fallback when offline.
+ * - CDN libraries & fonts: stale-while-revalidate.
+ * - Supabase API / auth / storage requests are NEVER cached (patient data stays on the server).
+ * Bump VERSION on every release that changes the app shell.
+ */
+const VERSION = 'begol-v2.0.0';
+const SHELL = [
+  './', './index.html', './reception.html', './doctor.html', './dilation.html', './callcenter.html', './queue.html', './admin.html',
+  './css/app.css', './js/config.js', './js/core.js', './js/lists.js',
+  './js/pages/login.js', './js/pages/reception.js', './js/pages/doctor.js', './js/pages/dilation.js',
+  './js/pages/callcenter.js', './js/pages/queue.js', './js/pages/admin.js',
+  './manifest.webmanifest', './assets/icons/favicon.svg', './assets/icons/icon-192.png', './assets/icons/icon-512.png'
+];
+
+self.addEventListener('install', (event) => {
+  event.waitUntil(caches.open(VERSION).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));
+});
+
+self.addEventListener('activate', (event) => {
+  event.waitUntil(
+    caches.keys().then((keys) => Promise.all(keys.filter((k) => k !== VERSION).map((k) => caches.delete(k))))
+      .then(() => self.clients.claim())
+  );
+});
+
+self.addEventListener('fetch', (event) => {
+  const req = event.request;
+  if (req.method !== 'GET') return;
+  const url = new URL(req.url);
+
+  // Never touch Supabase traffic
+  if (url.hostname.endsWith('.supabase.co') || url.hostname.endsWith('.supabase.in')) return;
+
+  const sameOrigin = url.origin === location.origin;
+  const cdn = ['cdn.jsdelivr.net', 'fonts.googleapis.com', 'fonts.gstatic.com'].includes(url.hostname);
+
+  // Our own pages & files → network first, so a new deploy is picked up immediately; cache when offline
+  if (req.mode === 'navigate' || sameOrigin) {
+    event.respondWith(
+      fetch(req).then((res) => {
+        if (res.ok) { const copy = res.clone(); caches.open(VERSION).then((c) => c.put(req, copy)); }
+        return res;
+      }).catch(() => caches.match(req, { ignoreSearch: true })
+        .then((r) => r || (req.mode === 'navigate' ? caches.match('./index.html') : Response.error())))
+    );
+    return;
+  }
+
+  // CDN libraries & fonts → stale-while-revalidate
+  if (!cdn) return;
+  event.respondWith(
+    caches.open(VERSION).then((cache) => cache.match(req).then((cached) => {
+      const network = fetch(req).then((res) => {
+        if (res && (res.ok || res.type === 'opaque')) cache.put(req, res.clone());
+        return res;
+      }).catch(() => cached);
+      return cached || network;
+    }))
+  );
+});

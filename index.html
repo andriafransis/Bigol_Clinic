@@ -1,129 +1,76 @@
 <!DOCTYPE html>
 <html lang="ar" dir="rtl">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>مركز العيون التخصصي - تسجيل الدخول</title>
-    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.rtl.min.css">
-    
-    <!-- مكتبة سوبابيز الرسمية -->
-    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-    <!-- استدعاء العميل والمحرك المركزي -->
-    <script src="js/supabaseClient.js"></script>
-    <script src="js/api.js"></script>
-
-    <style>
-        body {
-            background: linear-gradient(135deg, #0f172a 0%, #1e3a8a 50%, #0284c7 100%);
-            min-height: 100vh;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            font-family: 'Segoe UI', Tahoma, sans-serif;
-        }
-        .login-card {
-            background: #ffffff;
-            border-radius: 16px;
-            box-shadow: 0 20px 40px rgba(0,0,0,0.3);
-            width: 100%;
-            max-width: 420px;
-            padding: 35px;
-        }
-    </style>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>تسجيل الدخول — بيجول | مركز حبشي التخصصي للعيون</title>
+  <meta name="description" content="نظام بيجول لإدارة مركز حبشي التخصصي للعيون">
+  <meta name="theme-color" content="#0B2239">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="assets/icons/favicon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="assets/icons/apple-touch-180.png">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap">
+  <link rel="stylesheet" href="css/app.css">
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js" defer></script>
+  <script src="js/config.js" defer></script>
+  <script src="js/core.js" defer></script>
+  <script src="js/pages/login.js" defer></script>
 </head>
 <body>
+  <div class="login">
+    <section class="login-art" aria-hidden="true">
+      <svg class="big-iris" viewBox="0 0 720 720" fill="none" stroke="currentColor">
+        <circle class="ring-draw" cx="360" cy="360" r="340" stroke-width="1.5" opacity=".35"/>
+        <circle class="ring-draw d2" cx="360" cy="360" r="250" stroke-width="2" opacity=".55"/>
+        <circle class="ring-draw d3" cx="360" cy="360" r="160" stroke-width="40" opacity=".9"/>
+        <circle cx="360" cy="360" r="82" fill="currentColor" stroke="none" opacity=".95"/>
+        <circle cx="392" cy="326" r="20" fill="#0B2239" stroke="none"/>
+      </svg>
+      <div class="row" style="position:relative;gap:12px">
+        <svg class="iris-mark" viewBox="0 0 64 64" style="width:40px;height:40px;color:#5FD0D6"><circle class="ring-1" cx="32" cy="32" r="29"/><circle class="ring-2" cx="32" cy="32" r="19"/><circle class="pupil" cx="32" cy="32" r="9"/><circle cx="35.5" cy="28.5" r="2.6" fill="#0B2239"/></svg>
+        <div><div style="font-weight:700;font-size:18px">بيجول</div><div style="color:#8FA6BA;font-size:13px">Begol Eye System</div></div>
+      </div>
+      <div style="position:relative">
+        <h1>مركز حبشي التخصصي للعيون</h1>
+        <p>الاستقبال والعيادة والقطرات والكول سنتر في نظام واحد، من الكمبيوتر أو الموبايل.</p>
+      </div>
+    </section>
 
-    <div class="login-card text-center">
-        <div class="mb-3">
-            <span style="font-size: 3.5rem;">👁️</span>
-            <h4 class="fw-bold text-primary mt-2">مركز حبشي للعيون</h4>
-            <p class="text-muted small">نظام بيجول (Begol) • تسجيل الدخول</p>
+    <section class="login-panel">
+      <div class="login-card">
+        <div class="brand">
+          <svg class="iris-mark" viewBox="0 0 64 64" style="width:44px;height:44px"><circle class="ring-1" cx="32" cy="32" r="29"/><circle class="ring-2" cx="32" cy="32" r="19"/><circle class="pupil" cx="32" cy="32" r="9"/><circle cx="35.5" cy="28.5" r="2.6" fill="#EEF2F5"/></svg>
+          <span><span class="brand-name">بيجول</span><br><span class="brand-sub">مركز حبشي التخصصي للعيون</span></span>
         </div>
+        <h2>تسجيل الدخول</h2>
+        <p class="muted" style="margin-bottom:22px">ادخل باسم المستخدم وكلمة المرور الخاصين بك.</p>
 
-        <div id="alertBox" class="alert alert-danger py-2 small" style="display: none;"></div>
+        <div id="alertBox" class="callout danger" role="alert" hidden style="margin-bottom:16px"></div>
 
-        <form id="loginForm" onsubmit="handleLogin(event)">
-            <div class="mb-3 text-start">
-                <label class="form-label small fw-bold">اسم المستخدم:</label>
-                <input type="text" id="username" class="form-control" placeholder="admin" required autofocus>
+        <form id="loginForm" class="stack" novalidate>
+          <div class="field">
+            <label for="username">اسم المستخدم</label>
+            <input class="input" id="username" name="username" autocomplete="username" autocapitalize="off" spellcheck="false" required autofocus>
+          </div>
+          <div class="field">
+            <label for="password">كلمة المرور</label>
+            <div class="input-group">
+              <input class="input" id="password" name="password" type="password" autocomplete="current-password" required>
+              <button type="button" class="btn" id="togglePw" aria-label="إظهار كلمة المرور" title="إظهار كلمة المرور">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>
+              </button>
             </div>
-
-            <div class="mb-4 text-start">
-                <label class="form-label small fw-bold">كلمة المرور:</label>
-                <input type="password" id="password" class="form-control" placeholder="••••••••" required>
-            </div>
-
-            <button type="submit" id="btnSubmit" class="btn btn-primary w-100 fw-bold py-2">
-                تسجيل الدخول ⬅️
-            </button>
+          </div>
+          <button type="submit" class="btn btn-primary btn-lg btn-block" id="btnSubmit">دخول</button>
         </form>
-    </div>
 
-    <script>
-        async function handleLogin(e) {
-            e.preventDefault();
-            const alertBox = document.getElementById('alertBox');
-            const btnSubmit = document.getElementById('btnSubmit');
-            alertBox.style.display = 'none';
-
-            const username = document.getElementById('username').value.trim();
-            const password = document.getElementById('password').value.trim();
-
-            btnSubmit.disabled = true;
-            btnSubmit.innerText = 'جاري التحقق...';
-
-            try {
-                // التأكد من وجود محرك api أو العميل db
-                let client = (typeof db !== 'undefined') ? db : (typeof _supabase !== 'undefined' ? _supabase : null);
-                
-                if (!client) {
-                    throw new Error("لم يتم تحميل ملف js/supabaseClient.js أو المفاتيح بداخله غير صحيحة!");
-                }
-
-                // استعلام مباشر وصحيح لجدول Users بالحروف الكبيرة
-                const { data, error } = await client
-                    .from('Users')
-                    .select('*, Roles(RoleName)')
-                    .eq('Username', username)
-                    .eq('IsActive', true)
-                    .single();
-
-                if (error || !data) {
-                    alertBox.innerText = 'اسم المستخدم غير مسجل أو غير مفعل!';
-                    alertBox.style.display = 'block';
-                    return;
-                }
-
-                if (data.PasswordHash !== password) {
-                    alertBox.innerText = 'كلمة المرور غير صحيحة!';
-                    alertBox.style.display = 'block';
-                    return;
-                }
-
-                // تخزين بيانات الجلسة
-                const role = data.Roles?.RoleName || 'Consultant';
-                sessionStorage.setItem('userId', data.UserID);
-                sessionStorage.setItem('fullName', data.FullName);
-                sessionStorage.setItem('roleName', role);
-                sessionStorage.setItem('allowedScreens', data.AllowedScreens || 'all');
-                sessionStorage.setItem('doctorScope', data.DoctorScope || 'كشوفات وفحوصات');
-
-                // التوجيه للشاشة المناسبة بدون / لتوافق GitHub Pages
-                const rLow = role.toLowerCase();
-                if (rLow === 'admin') window.location.href = 'admin.html';
-                else if (['doctor', 'consultant', 'resident', 'specialist'].includes(rLow)) window.location.href = 'doctor.html';
-                else if (rLow === 'callcenter') window.location.href = 'callcenter.html';
-                else if (rLow === 'dilation') window.location.href = 'dilation.html';
-                else window.location.href = 'reception.html';
-
-            } catch (err) {
-                alertBox.innerText = 'خطأ في الاتصال بقاعدة البيانات: ' + err.message;
-                alertBox.style.display = 'block';
-            } finally {
-                btnSubmit.disabled = false;
-                btnSubmit.innerText = 'تسجيل الدخول ⬅️';
-            }
-        }
-    </script>
+        <p class="faint small" style="margin-top:28px">نظام بيجول لإدارة مراكز العيون • تطوير آندي (Andy)</p>
+      </div>
+    </section>
+  </div>
 </body>
 </html>

@@ -1,0 +1,16 @@
+{
+  "name": "begol-eye-center",
+  "version": "2.0.0",
+  "private": true,
+  "description": "Begol Eye System — clinic management for Habashy Eye Center (Supabase + static PWA)",
+  "type": "module",
+  "scripts": {
+    "dev": "node tools/dev-server.mjs",
+    "start": "node tools/dev-server.mjs",
+    "check": "node tools/check.mjs"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "author": "Andy"
+}
