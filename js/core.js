@@ -388,6 +388,27 @@
     });
   };
 
+  /** Pick one option from a list. Resolves with the value, or null if cancelled. */
+  B.choose = function (title, options, current) {
+    return new Promise((resolve) => {
+      const d = document.createElement('dialog');
+      d.className = 'modal narrow';
+      d.innerHTML = `
+        <div class="modal-head"><div class="modal-title">${B.esc(title)}</div></div>
+        <div class="modal-body stack" style="gap:8px">${options.map(([v, l]) => `<button type="button" class="btn ${v === current ? 'btn-primary' : ''}" data-choice="${B.esc(v)}" style="justify-content:flex-start">${B.esc(l)}</button>`).join('')}</div>
+        <div class="modal-foot"><button type="button" class="btn" data-cancel>إلغاء</button></div>`;
+      document.body.appendChild(d);
+      const done = (v) => { d.close(); d.remove(); resolve(v); };
+      d.addEventListener('click', (e) => {
+        const b = e.target.closest('[data-choice]');
+        if (b) done(b.dataset.choice);
+        else if (e.target.closest('[data-cancel]') || e.target === d) done(null);
+      });
+      d.addEventListener('cancel', (e) => { e.preventDefault(); done(null); });
+      d.showModal();
+    });
+  };
+
   /** Ask for one line of text. Resolves with the text, or null if cancelled. */
   B.prompt = function (message, opts) {
     opts = opts || {};
@@ -720,6 +741,7 @@
   B.SCREENS = [
     { id: 'reception',  href: 'reception.html',  label: 'الاستقبال',     icon: 'users' },
     { id: 'doctor',     href: 'doctor.html',     label: 'العيادة',        icon: 'stethoscope' },
+    { id: 'flow',       href: 'flow.html',       label: 'إدارة الطوابير', icon: 'activity', alsoFor: ['reception'] },
     { id: 'dilation',   href: 'dilation.html',   label: 'القطرات',        icon: 'droplet' },
     { id: 'callcenter', href: 'callcenter.html', label: 'الكول سنتر',     icon: 'phone' },
     { id: 'queue',      href: 'queue.html',      label: 'شاشة الانتظار',  icon: 'tv', open: true },
@@ -734,7 +756,7 @@
     if (s && s.open) return true;
     if (u.IsAdmin) return true;
     const list = String(u.AllowedScreens || '').toLowerCase().replace(/\s/g, '').split(',');
-    return list.includes('all') || list.includes(screen);
+    return list.includes('all') || list.includes(screen) || !!(s && s.alsoFor && s.alsoFor.some((x) => list.includes(x)));
   };
 
   B.homeFor = function (u) {

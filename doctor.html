@@ -17,6 +17,8 @@
   <script src="js/config.js" defer></script>
   <script src="js/core.js" defer></script>
   <script src="js/lists.js" defer></script>
+  <script src="js/pages/exam-chart.js" defer></script>
+  <script src="js/pages/devices.js" defer></script>
   <script src="js/pages/doctor.js" defer></script>
 </head>
 <body>
@@ -45,6 +47,7 @@
           <button data-q="finished" data-i="check">تم <span class="count" id="cntFinished">0</span></button>
         </div>
         <select class="select" id="cmbDocFilter" aria-label="عرض حالات طبيب" style="width:auto;min-height:36px;padding-block:4px"></select>
+        <select class="select" id="cmbRoom" aria-label="العيادة اللي أنا فيها" title="العيادة اللي أنا فيها" style="width:auto;min-height:36px;padding-block:4px" hidden></select>
       </div>
       <div class="panel-body flush" style="max-height:68vh;overflow:auto"><ul class="list" id="queueList"></ul></div>
     </aside>
@@ -99,20 +102,19 @@
             </div>
           </div>
 
-          <div class="panel">
-            <div class="panel-head"><div class="panel-title"><span data-i="eye"></span>الفحص والتشخيص</div>
+          <div class="panel chart-panel">
+            <div class="panel-head"><div class="panel-title"><span data-i="eye"></span>ملف الكشف</div>
               <div class="row" style="gap:6px">
                 <select class="select" id="cmbExamTpl" aria-label="قوالب الكشف" style="width:auto;min-height:34px;padding-block:2px"></select>
                 <button class="btn btn-sm btn-ghost" type="button" id="btnSaveExamTpl" data-i="save">حفظ كقالب</button>
               </div></div>
-            <div class="panel-body grid g-3">
-              <div class="field"><label for="txtComplaint">الشكوى</label><textarea class="textarea" id="txtComplaint" placeholder="الأعراض ومدتها"></textarea></div>
-              <div class="field"><label for="txtFindings">الفحص (Slit lamp / Fundus)</label><textarea class="textarea" id="txtFindings" placeholder="القرنية، العدسة، الحجرة الأمامية، قاع العين"></textarea></div>
-              <div class="field"><label for="txtDiagnosis">التشخيص</label><textarea class="textarea" id="txtDiagnosis" placeholder="Diagnosis"></textarea></div>
+            <div class="chart" id="chart"></div>
+            <div hidden>
+              <textarea id="txtComplaint"></textarea><textarea id="txtFindings"></textarea><textarea id="txtDiagnosis"></textarea><textarea id="chartJson"></textarea>
             </div>
           </div>
 
-          <div class="panel">
+          <div class="panel" id="refPanel">
             <div class="panel-head"><div class="panel-title"><span data-i="glasses"></span>مقاسات النظارة والقياسات</div>
               <button class="btn btn-sm btn-ghost" type="button" id="btnCopyRef" data-i="refresh">نسخ من آخر زيارة</button></div>
             <div class="panel-body">
@@ -128,7 +130,7 @@
             </div>
           </div>
 
-          <div class="panel">
+          <div class="panel" id="rxPanel">
             <div class="panel-head"><div class="panel-title"><span data-i="pill"></span>الروشتة <span class="chip" id="medsCount">0 دواء</span></div>
               <div class="row" style="gap:6px">
                 <select class="select" id="cmbRxTpl" aria-label="روشتات جاهزة" style="width:auto;min-height:34px;padding-block:2px"></select>

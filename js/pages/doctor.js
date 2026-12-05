@@ -219,6 +219,7 @@
     state.meds = [];
     renderMeds();
     stopTimer(true);
+    if (window.BegolChart) window.BegolChart.clear();
     state.suspendDraft = false;
   }
 
@@ -322,8 +323,28 @@
   $('#btnCall').addEventListener('click', (e) => B.run(e.currentTarget, async () => {
     const q = state.sel.queue;
     if (!q) throw new Error('النداء متاح للمرضى الذين لديهم تذكرة اليوم');
-    await B.q(B.db.from('PatientQueue').update({ CalledAt: new Date().toISOString(), DoctorName: q.DoctorName || me.FullName }).eq('QueueID', q.QueueID));
+    const patch = { CalledAt: new Date().toISOString(), DoctorName: q.DoctorName || me.FullName };
+    const room = $('#cmbRoom').value;
+    try { await B.q(B.db.from('PatientQueue').update(room ? { ...patch, Room: room } : patch).eq('QueueID', q.QueueID)); }
+    catch (err) { if (room && /column|schema cache/i.test(err.message || '')) await B.q(B.db.from('PatientQueue').update(patch).eq('QueueID', q.QueueID)); else throw err; }
   }, 'تم نداء المريض على شاشة الانتظار'));
+
+  // The room this doctor is sitting in today (عيادة 1، عيادة 2…)
+  (async function initRooms() {
+    let rooms = [];
+    try { rooms = await B.q(B.db.from('ClinicRooms').select('Name,Department,IsActive').eq('IsActive', true).order('SortOrder').order('Name')); } catch (e) { return; }
+    const allowed = String(me.AllowedRooms || '').split(',').map((x) => x.trim()).filter(Boolean);
+    if (allowed.length && !me.IsAdmin) rooms = rooms.filter((r) => allowed.includes(r.Name));
+    if (!rooms.length) return;
+    const saved = localStorage.getItem('begol-room');
+    $('#cmbRoom').innerHTML = '<option value="">العيادة: غير محددة</option>' + rooms.map((r) => `<option value="${esc(r.Name)}" ${r.Name === saved ? 'selected' : ''}>${esc(r.Name)}</option>`).join('');
+    if (!saved && rooms.length === 1) $('#cmbRoom').value = rooms[0].Name;
+    $('#cmbRoom').hidden = false;
+    $('#cmbRoom').addEventListener('change', () => {
+      localStorage.setItem('begol-room', $('#cmbRoom').value);
+      if ($('#cmbRoom').value) B.toast(`النداء هيقول "تفضل إلى ${$('#cmbRoom').value}"`, 'info');
+    });
+  })();
 
   $('#btnDismiss').addEventListener('click', async () => {
     const q = state.sel.queue;
@@ -338,7 +359,7 @@
   const laserData = () => pick({ energy: 'laserEnergy', spot: 'laserSpot', shots: 'laserShots', postIOP: 'laserIop' });
   const iolData = () => pick({ iolModel: 'iolModel', iolPower: 'iolPower', iolSerial: 'iolSerial' });
   const withRef = (d, id) => { const r = $('#' + id).value.trim(); return r ? { ...(d || {}), referredBy: r } : d; };
-  const dataLine = (d, labels) => (d ? Object.entries(d).filter(([k]) => k !== 'referredBy').map(([k, v]) => `${labels[k] || k}: <span class="ltr">${esc(v)}</span>`).join(' &nbsp;|&nbsp; ') : '');
+  const dataLine = (d, labels) => (d ? Object.entries(d).filter(([k, v]) => k !== 'referredBy' && k !== 'exam' && typeof v !== 'object').map(([k, v]) => `${labels[k] || k}: <span class="ltr">${esc(v)}</span>`).join(' &nbsp;|&nbsp; ') : '');
   const LASER_LBL = { energy: 'الطاقة', spot: 'حجم البقعة', shots: 'الطلقات', postIOP: 'الضغط بعد الجلسة' };
   const IOL_LBL = { iolModel: 'العدسة', iolPower: 'القوة', iolSerial: 'المسلسل' };
 
@@ -354,8 +375,10 @@
     const p = state.sel.patient, q = state.sel.queue;
     const payload = { PatientID: p.PatientID, QueueID: q ? q.QueueID : null, Department: dept };
     if (dept === 'عيادة الكشف') {
-      Object.assign(payload, { Complaint: $('#txtComplaint').value.trim(), Findings: $('#txtFindings').value.trim(), Diagnosis: $('#txtDiagnosis').value.trim(), Refraction: refraction(), Prescription: state.meds });
-      if (!payload.Diagnosis && !payload.Findings && !state.meds.length && !payload.Refraction) throw new Error('اكتب التشخيص أو الفحص أو أضف روشتة قبل الحفظ.');
+      const chart = window.BegolChart && !window.BegolChart.isEmpty() ? window.BegolChart.get() : null;
+      Object.assign(payload, { Complaint: $('#txtComplaint').value.trim(), Findings: $('#txtFindings').value.trim(), Diagnosis: $('#txtDiagnosis').value.trim(), Refraction: refraction(), Prescription: state.meds,
+        ProcedureData: chart ? { exam: chart } : null });
+      if (!payload.Diagnosis && !payload.Findings && !payload.Complaint && !state.meds.length && !payload.Refraction) throw new Error('املى الشكوى أو الفحص أو التشخيص أو أضف روشتة قبل الحفظ.');
     } else if (dept === 'وحدة الفحوصات') {
       if (!$('#scanReport').value.trim()) throw new Error('اكتب نتائج الفحص أولاً.');
       Object.assign(payload, { ProcedureName: $('#scanType').value.trim(), ProcedureEye: $('#scanEye').value, Findings: $('#scanReport').value.trim(), Diagnosis: 'تقرير فحص: ' + $('#scanType').value.trim(), ProcedureData: withRef(null, 'scanRef') });
@@ -568,6 +591,10 @@
     const pickSel = (id, val) => { if (val && [...$('#' + id).options].some((o) => o.value === val)) $('#' + id).value = val; };
     if (v.Department === 'عيادة الكشف' || !v.Department) {
       set('txtComplaint', v.Complaint); set('txtFindings', v.Findings); set('txtDiagnosis', v.Diagnosis);
+      if (window.BegolChart) {
+        if (v.ProcedureData && v.ProcedureData.exam) window.BegolChart.set(v.ProcedureData.exam);
+        else window.BegolChart.fromText(v);
+      }
       const r = v.Refraction || {};
       ['od', 'os'].forEach((eye) => REF.forEach((k) => set(`${eye}_${k}`, (r[eye] || {})[k] || '')));
       set('ipd', r.ipd || ''); pickSel('lensType', r.lens);
@@ -626,6 +653,7 @@
     state.suspendDraft = true;
     Object.entries(d.fields || {}).forEach(([id, v]) => { const el = document.getElementById(id); if (el) el.value = v; });
     state.meds = Array.isArray(d.meds) ? d.meds : [];
+    if (window.BegolChart) window.BegolChart.loadFromHidden();
     state.suspendDraft = false;
     renderMeds();
     $('#draftBanner').hidden = false;
@@ -707,8 +735,13 @@
     if (v === '__manage') { manageTemplates('exam'); return; }
     const t = templates.find((x) => String(x.TemplateID) === v);
     if (!t) return;
-    const add = (id, text) => { if (!text) return; const el = $('#' + id); el.value = el.value.trim() ? el.value.trim() + '\n' + text : text; };
-    add('txtComplaint', t.Body.Complaint); add('txtFindings', t.Body.Findings); add('txtDiagnosis', t.Body.Diagnosis);
+    if (window.BegolChart) {
+      if (t.Body.Chart) window.BegolChart.merge(t.Body.Chart);
+      else window.BegolChart.merge({
+        complaints: t.Body.Complaint ? [{ name: t.Body.Complaint, eye: 'OU', dur: '', unit: 'أسبوع' }] : [],
+        notes: t.Body.Findings || '', dx: t.Body.Diagnosis ? [{ name: t.Body.Diagnosis, eye: 'OU', status: 'final' }] : []
+      });
+    }
     saveDraft();
     B.toast(`تم تطبيق قالب "${t.Title}"`, 'success');
   });
@@ -758,7 +791,8 @@
   }));
 
   $('#btnSaveExamTpl').addEventListener('click', () => {
-    const body = { Complaint: $('#txtComplaint').value.trim(), Findings: $('#txtFindings').value.trim(), Diagnosis: $('#txtDiagnosis').value.trim() };
+    const body = { Complaint: $('#txtComplaint').value.trim(), Findings: $('#txtFindings').value.trim(), Diagnosis: $('#txtDiagnosis').value.trim(),
+      Chart: window.BegolChart ? window.BegolChart.get() : null };
     if (!body.Complaint && !body.Findings && !body.Diagnosis) { B.toast('اكتب الشكوى أو الفحص أو التشخيص أولاً', 'warn'); return; }
     saveTemplate('exam', body);
   });

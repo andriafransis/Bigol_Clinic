@@ -163,28 +163,99 @@
     }
   }
 
+  // 14-day strip with the number of bookings on each day
+  async function renderStrip(day) {
+    const days = [];
+    for (let i = 0; i < 14; i++) { const d = new Date(B.today() + 'T12:00:00'); d.setDate(d.getDate() + i); days.push(d.toISOString().slice(0, 10)); }
+    let rows = [];
+    try {
+      rows = await B.q(B.db.from('Appointments').select('AppointmentDay').gte('AppointmentDay', days[0]).lte('AppointmentDay', days[13]).neq('Status', 'Cancelled').limit(5000));
+    } catch (e) { rows = []; }
+    $('#dayStrip').innerHTML = days.map((d) => {
+      const dt = new Date(d + 'T12:00:00');
+      const n = rows.filter((r) => r.AppointmentDay === d).length;
+      const open = doctors.some((x) => { const sc = effectiveFor(x.FullName, d); return sc && !sc.locked; });
+      return `<button type="button" class="ds-day ${d === day ? 'active' : ''} ${open ? '' : 'closed'}" data-day="${d}">
+        <small>${d === B.today() ? 'النهارده' : dt.toLocaleDateString('ar-EG-u-nu-latn', { weekday: 'short' })}</small>
+        <b>${dt.getDate()}</b><span>${n ? n + ' حجز' : open ? 'فاضي' : '—'}</span></button>`;
+    }).join('');
+  }
+  // weekly template only (day overrides are loaded for the selected day)
+  function effectiveFor(doctor, day) {
+    if (day === $('#callDate').value) return effective(doctor, day);
+    const wd = new Date(day + 'T12:00:00').getDay();
+    return state.weekly.find((x) => x.DoctorName === doctor && x.Weekday === wd) ? { locked: false } : null;
+  }
+  $('#dayStrip').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-day]'); if (!b) return;
+    $('#callDate').value = b.dataset.day;
+    if (!state.moving) state.slot = null;
+    B.run(null, loadSlots);
+  });
+
+  /** Day timeline: one row per doctor, every slot of his clinic as a block. */
   function renderOverview(day) {
     $('#dayTitle').innerHTML = `${B.icon('calendar')}${new Date(day + 'T12:00:00').toLocaleDateString('ar-EG-u-nu-latn', { weekday: 'long', day: 'numeric', month: 'long' })}`;
+    renderStrip(day);
     const cur = $('#callDoctor').value;
     const list = doctors.map((d) => ({ d, sc: effective(d.FullName, day) }))
       .sort((a, b) => (b.sc && !b.sc.locked ? 1 : 0) - (a.sc && !a.sc.locked ? 1 : 0));
-    $('#docsOverview').innerHTML = doctors.length ? list.map(({ d, sc }) => {
-      const n = state.dayAppts.filter((a) => a.DoctorName === d.FullName).length;
+    if (!doctors.length) { $('#docsOverview').innerHTML = '<div class="muted">لا يوجد أطباء مسجلون. أضفهم من الإدارة ← المستخدمون.</div>'; return; }
+    const toMin = (t) => { const [h, m] = String(t).split(':').map(Number); return h * 60 + (m || 0); };
+    const open = list.filter((x) => x.sc && !x.sc.locked);
+    let from = open.length ? Math.min(...open.map((x) => toMin(x.sc.start))) : toMin(C.slotStart);
+    let to = open.length ? Math.max(...open.map((x) => toMin(x.sc.end))) : toMin(C.slotEnd);
+    from = Math.floor(from / 60) * 60; to = Math.ceil(to / 60) * 60;
+    const span = Math.max(60, to - from);
+    const pos = (m) => ((m - from) / span) * 100;
+    const nowM = toMin(new Intl.DateTimeFormat('en-GB', { timeZone: C.timeZone, hour: '2-digit', minute: '2-digit', hour12: false }).format(new Date()));
+    const isToday = day === B.today();
+    const ticks = [];
+    for (let m = from; m <= to; m += 60) ticks.push(`<span style="inset-inline-start:${pos(m)}%">${B.fmtSlot(String(Math.floor(m / 60)).padStart(2, '0') + ':00')}</span>`);
+    $('#docsOverview').innerHTML = `<div class="tl-row tl-ticks"><div></div><div class="tl-scale">${ticks.join('')}</div></div>` + list.map(({ d, sc }) => {
+      const mine = state.dayAppts.filter((a) => a.DoctorName === d.FullName);
       const cap = sc ? sc.capacity : null;
-      const pct = cap ? Math.min(100, Math.round((n / cap) * 100)) : 0;
-      return `<button type="button" class="slot ${d.FullName === cur ? 'selected' : ''}" data-doc="${esc(d.FullName)}" style="align-items:stretch;text-align:start;${sc && !sc.locked ? '' : 'opacity:.6'}">
-        <span class="strong" style="font-size:15px">د. ${esc(d.FullName)}</span>
-        <span class="small muted">${sc ? `من ${B.fmtSlot(sc.start)} إلى ${B.fmtSlot(sc.end)}${sc.Specialty ? ' • ' + esc(sc.Specialty) : ''}` : 'لا توجد عيادة اليوم'}</span>
-        ${sc && sc.locked ? '<span class="chip chip-red">غير متاح</span>'
-          : `<span class="row between small"><span>محجوز <b class="num">${n}</b>${cap ? ` / <span class="num">${cap}</span>` : ''}</span></span>
-             ${cap ? `<span class="progress"><span style="width:${pct}%;background:${pct >= 100 ? 'var(--red)' : 'var(--iris)'}"></span></span>` : ''}`}
-      </button>`;
-    }).join('') : '<div class="muted">لا يوجد أطباء مسجلون. أضفهم من الإدارة ← المستخدمون.</div>';
+      const pct = cap ? Math.min(100, Math.round((mine.length / cap) * 100)) : 0;
+      let track = '';
+      if (!sc) track = '<div class="tl-off">مفيش عيادة اليوم ده</div>';
+      else if (sc.locked) track = '<div class="tl-off locked">الحجز موقوف</div>';
+      else {
+        track = `<div class="tl-clinic" style="inset-inline-start:${pos(toMin(sc.start))}%;width:${(toMin(sc.end) - toMin(sc.start)) / span * 100}%"></div>`
+          + sc.slots.map((t) => {
+            const b = mine.find((a) => a.TimeSlot === t);
+            const past = isToday && toMin(t) <= nowM;
+            const w = (sc.step / span) * 100;
+            const style = `inset-inline-start:${pos(toMin(t))}%;width:calc(${w}% - 2px)`;
+            if (b) return `<span class="tl-slot booked" style="${style}" title="${B.fmtSlot(t)} — ${esc(b.PatientName || '')}"></span>`;
+            if (past) return `<span class="tl-slot past" style="${style}" title="${B.fmtSlot(t)}"></span>`;
+            return `<button type="button" class="tl-slot free ${d.FullName === cur && state.slot === t ? 'selected' : ''}" style="${style}" data-doc="${esc(d.FullName)}" data-tslot="${t}" title="${B.fmtSlot(t)} متاح" aria-label="حجز د. ${esc(d.FullName)} الساعة ${B.fmtSlot(t)}"></button>`;
+          }).join('')
+          + (isToday && nowM > from && nowM < to ? `<span class="tl-now" style="inset-inline-start:${pos(nowM)}%"></span>` : '');
+      }
+      return `<div class="tl-row ${d.FullName === cur ? 'current' : ''}">
+        <button type="button" class="tl-doc" data-doc="${esc(d.FullName)}">
+          <b>د. ${esc(d.FullName)}</b>
+          <small>${sc && !sc.locked ? `${B.fmtSlot(sc.start)} – ${B.fmtSlot(sc.end)}${sc.Specialty ? ' • ' + esc(sc.Specialty) : ''}` : esc(d.Title || '')}</small>
+          ${cap ? `<span class="tl-cap"><span class="progress"><span style="width:${pct}%;background:${pct >= 100 ? 'var(--red)' : 'var(--iris)'}"></span></span><span class="num">${mine.length}/${cap}</span></span>` : ''}
+        </button>
+        <div class="tl-track">${track}</div>
+      </div>`;
+    }).join('') + `<div class="tl-legend"><span><i class="tl-slot free"></i>متاح</span><span><i class="tl-slot booked"></i>محجوز</span><span><i class="tl-slot past"></i>فات</span></div>`;
   }
   $('#docsOverview').addEventListener('click', (e) => {
     const b = e.target.closest('[data-doc]');
     if (!b) return;
     $('#callDoctor').value = b.dataset.doc;
+    if (b.dataset.tslot) {
+      if (state.moving) {
+        // reuse the slot grid's move flow
+        B.run(null, loadSlots).then(() => { const s = document.querySelector(`#slotsGrid [data-slot="${b.dataset.tslot}"]`); if (s) s.click(); });
+        return;
+      }
+      state.slot = b.dataset.tslot;
+      B.run(null, loadSlots).then(() => { $('#callName').focus(); });
+      return;
+    }
     if (!state.moving) state.slot = null;
     B.run(null, loadSlots);
   });
@@ -202,9 +273,9 @@
   $('#dayToday').addEventListener('click', () => { $('#callDate').value = B.today(); state.slot = null; B.run(null, loadSlots); });
 
   // Service list for the chosen department (the center's own services)
-  const services = (await B.run(null, () => B.q(B.db.from('ClinicServices').select('Category,ServiceName').eq('IsActive', true).order('ServiceName')))) || [];
+  const services = (await B.run(null, () => B.q(B.db.from('ClinicServices').select('*').eq('IsActive', true).order('ServiceName')))) || [];
   function fillServices() {
-    const list = services.filter((x) => x.Category === $('#callDept').value);
+    const list = services.filter((x) => x.Category === $('#callDept').value && x.BookingAllowed !== false);
     $('#callService').innerHTML = '<option value="">غير محدد</option>' + list.map((x) => `<option>${esc(x.ServiceName)}</option>`).join('');
   }
   $('#callDept').addEventListener('change', fillServices);

@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>إدارة الطوابير — بيجول</title>
+  <meta name="theme-color" content="#0B2239">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="assets/icons/favicon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="assets/icons/apple-touch-180.png">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap">
+  <link rel="stylesheet" href="css/app.css">
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js" defer></script>
+  <script src="js/config.js" defer></script>
+  <script src="js/core.js" defer></script>
+  <script src="js/pages/flow.js" defer></script>
+</head>
+<body>
+<main class="page">
+  <div class="page-head">
+    <div>
+      <h1 class="page-title">إدارة الطوابير</h1>
+      <div class="page-sub">كل مريض في المركز دلوقتي: هو فين، مستني بقاله قد إيه، وعند مين</div>
+    </div>
+    <div class="page-actions">
+      <div class="search" style="min-width:220px"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+        <input class="input" id="flSearch" placeholder="اسم أو رقم"></div>
+      <select class="select" id="flDoctor" style="width:auto"><option value="">كل الأطباء</option></select>
+    </div>
+  </div>
+  <div class="flow-kpis" id="flKpis"></div>
+  <div class="seg" id="flDepts" style="margin-bottom:14px"></div>
+  <div class="flow-board" id="flBoard"></div>
+</main>
+
+</body>
+</html>

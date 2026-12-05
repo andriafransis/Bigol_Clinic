@@ -71,9 +71,10 @@
             <button class="btn btn-sm" id="dayNext" aria-label="اليوم التالي" data-i="arrow-left"></button>
             <button class="btn btn-sm btn-ghost" id="dayToday">اليوم</button>
           </div>
-          <span class="small muted">اضغط على الطبيب لعرض مواعيده</span>
+          <span class="small muted">دوس على ميعاد فاضي في الجدول عشان تحجزه</span>
         </div>
-        <div class="panel-body"><div class="tile-grid" id="docsOverview" style="grid-template-columns:repeat(auto-fill,minmax(190px,1fr))"></div></div>
+        <div class="day-strip" id="dayStrip"></div>
+        <div class="panel-body"><div class="timeline" id="docsOverview"></div></div>
       </div>
       <div class="callout warn" id="moveBanner" hidden></div>
       <div class="panel">

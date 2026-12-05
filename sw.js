@@ -6,11 +6,11 @@
  * - Supabase API / auth / storage requests are NEVER cached (patient data stays on the server).
  * Bump VERSION on every release that changes the app shell.
  */
-const VERSION = 'begol-v2.8.0';
+const VERSION = 'begol-v3.1.0';
 const SHELL = [
   './', './index.html', './reception.html', './doctor.html', './dilation.html', './callcenter.html', './queue.html', './admin.html', './kiosk.html',
   './css/app.css', './js/config.js', './js/core.js', './js/lists.js',
-  './js/pages/login.js', './js/pages/reception.js', './js/pages/doctor.js', './js/pages/dilation.js',
+  './js/pages/login.js', './js/pages/reception.js', './js/pages/exam-chart.js', './js/pages/flow.js', './js/pages/devices.js', './flow.html', './js/pages/doctor.js', './js/pages/dilation.js',
   './js/pages/callcenter.js', './js/pages/queue.js', './js/pages/admin.js', './js/pages/kiosk.js',
   './manifest.webmanifest', './assets/icons/favicon.svg', './assets/icons/icon-192.png', './assets/icons/icon-512.png'
 ];

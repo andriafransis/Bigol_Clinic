@@ -174,6 +174,7 @@
     state.patient = p;
     fillForm(p);
     setMode('view');
+    onDeptChange(); // services offered depend on cash / insurance
     switchTab('info');
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }
@@ -289,7 +290,9 @@
   // ------------------------------------------------------------------
   function onDeptChange() {
     const dept = $('#cmbDept').value;
-    const list = state.services.filter((s) => s.Category === dept);
+    const insured = state.patient && state.patient.InsuranceType === 'تأمين';
+    const list = state.services.filter((s) => s.Category === dept && (!s.InsuranceOnly || insured))
+      .sort((a, b) => (a.SortOrder || 0) - (b.SortOrder || 0) || String(a.ServiceName).localeCompare(String(b.ServiceName), 'ar'));
     $('#cmbService').innerHTML = list.length
       ? list.map((s) => `<option value="${s.ServiceID}">${esc(s.ServiceName)}</option>`).join('')
       : '<option value="">لا توجد خدمات مسعّرة لهذا القسم (أضفها من الإدارة)</option>';
@@ -314,6 +317,15 @@
       }
     }
     $('#txtPrice').value = price;
+    // Price is locked unless the service allows changing it (admins can always edit)
+    const canEdit = !s || s.PriceChangeAllowed || me.IsAdmin || s.PriceChangeAllowed === undefined;
+    $('#txtPrice').readOnly = !canEdit;
+    $('#txtPrice').title = canEdit ? '' : 'سعر الخدمة ثابت (من الإدارة)';
+    const notes = [];
+    if (s && s.InsurancePreApproval && state.patient && state.patient.InsuranceType === 'تأمين') notes.push(`${B.icon('alert')} الخدمة دي محتاجة <b>موافقة مسبقة من ${esc(state.patient.InsuranceCompany || 'التأمين')}</b> قبل التنفيذ.`);
+    if (s && s.Description) notes.push(`${B.icon('info')} ${esc(s.Description)}`);
+    $('#srvNote').hidden = !notes.length;
+    $('#srvNote').innerHTML = notes.join('<br>');
     renderBreakdown();
   }
 

@@ -15,6 +15,7 @@
     B.$$('[data-pane]').forEach((p) => (p.hidden = p.dataset.pane !== tab));
     if (tab === 'audit') B.run(null, loadAudit);
     if (tab === 'monitor') B.run(null, loadMonitor);
+    if (tab === 'rooms') B.run(null, loadRooms);
     if (tab === 'patients' && !ptLoaded) { ptLoaded = true; B.run(null, loadPatients); }
     if (tab === 'reports' && !reportLoaded) { reportLoaded = true; B.run(null, loadReport); }
     history.replaceState(null, '', '#' + tab);
@@ -95,12 +96,14 @@
   function renderServices() {
     const list = data.services.filter((s) => srvFilter === 'all' || s.Category === srvFilter);
     $('#srvTable tbody').innerHTML = list.length ? list.map((s) => `<tr>
-      <td data-label="الخدمة" class="strong">${esc(s.ServiceName)}</td>
+      <td data-label="الخدمة"><span class="strong">${s.Color ? `<i class="srv-dot" style="background:${esc(s.Color)}"></i>` : ''}${esc(s.ServiceName)}</span>
+        ${s.NameEn || s.Code ? `<div class="small muted ltr">${esc([s.Code, s.NameEn].filter(Boolean).join(' • '))}</div>` : ''}</td>
       <td data-label="القسم">${esc((C.departments.find((d) => d.id === s.Category) || {}).label || s.Category)}</td>
       <td data-label="التسعير">${priceCell(s)}</td>
+      <td data-label="الإعدادات"><div class="row" style="gap:4px">${s.BookingAllowed === false ? '<span class="chip">بدون حجز</span>' : ''}${s.InsuranceOnly ? '<span class="chip chip-amber">تأمين فقط</span>' : ''}${s.PriceChangeAllowed ? '<span class="chip chip-iris">سعر مرن</span>' : ''}${s.InsurancePreApproval ? '<span class="chip chip-red">موافقة مسبقة</span>' : ''}</div></td>
       <td data-label="الحالة">${s.IsActive === false ? '<span class="chip">موقوفة</span>' : '<span class="chip chip-green">متاحة</span>'}</td>
       <td class="actions"><button class="btn btn-sm" data-edit-srv="${s.ServiceID}">${B.icon('edit')}تعديل</button></td></tr>`).join('')
-      : `<tr><td colspan="5"><div class="empty">${B.icon('receipt')}<div class="e-title">لا توجد خدمات في هذا القسم</div><p>أضف أول خدمة من النموذج.</p></div></td></tr>`;
+      : `<tr><td colspan="6"><div class="empty">${B.icon('receipt')}<div class="e-title">لا توجد خدمات في هذا القسم</div><p>أضف أول خدمة من النموذج.</p></div></td></tr>`;
   }
   $('#srvFilter').addEventListener('click', (e) => {
     const b = e.target.closest('[data-f]'); if (!b) return;
@@ -110,6 +113,7 @@
   });
   function resetSrv() {
     $('#srvForm').reset(); $('#srvId').value = ''; $('#srvFollowDays').value = 14; $('#srvActive').checked = true;
+    $('#srvBooking').checked = true; $('#srvColor').value = '#0E7C86'; $('#srvSort').value = 0; $('#srvAdv').open = false;
     $('#srvFormTitle').textContent = 'خدمة جديدة'; $('#srvDelete').hidden = true;
     if (srvFilter !== 'all') $('#srvCategory').value = srvFilter;
     onSrvCategory();
@@ -121,6 +125,10 @@
     $('#srvName').value = s.ServiceName; $('#srvPrice').value = s.Price || 0; $('#srvFollowPrice').value = s.FollowupPrice || 0;
     $('#srvFollowDays').value = s.FollowupDays || 14; $('#srvSingle').value = s.PriceSingle || s.Price || 0;
     $('#srvBoth').value = s.PriceBoth || 0; $('#srvSurgPrice').value = s.Price || 0; $('#srvActive').checked = s.IsActive !== false;
+    $('#srvNameEn').value = s.NameEn || ''; $('#srvCode').value = s.Code || ''; $('#srvDesc').value = s.Description || '';
+    $('#srvBooking').checked = s.BookingAllowed !== false; $('#srvInsOnly').checked = !!s.InsuranceOnly;
+    $('#srvPriceEdit').checked = !!s.PriceChangeAllowed; $('#srvPreApproval').checked = !!s.InsurancePreApproval;
+    $('#srvColor').value = s.Color || '#0E7C86'; $('#srvSort').value = s.SortOrder || 0;
     $('#srvFormTitle').textContent = 'تعديل خدمة'; $('#srvDelete').hidden = false;
     if (window.matchMedia('(max-width:1180px)').matches) $('#srvForm').scrollIntoView({ behavior: 'smooth' });
   });
@@ -135,8 +143,19 @@
       else if (cat === 'وحدة العمليات') Object.assign(row, { Price: n('srvSurgPrice'), PriceSingle: 0, PriceBoth: 0 });
       else Object.assign(row, { Price: n('srvSingle'), PriceSingle: n('srvSingle'), PriceBoth: n('srvBoth') || n('srvSingle') * 2 });
       const id = $('#srvId').value;
-      if (id) await B.q(B.db.from('ClinicServices').update(row).eq('ServiceID', +id));
-      else await B.q(B.db.from('ClinicServices').insert(row));
+      const adv = {
+        NameEn: $('#srvNameEn').value.trim() || null, Code: $('#srvCode').value.trim() || null, Description: $('#srvDesc').value.trim() || null,
+        BookingAllowed: $('#srvBooking').checked, InsuranceOnly: $('#srvInsOnly').checked, PriceChangeAllowed: $('#srvPriceEdit').checked,
+        InsurancePreApproval: $('#srvPreApproval').checked, Color: $('#srvColor').value, SortOrder: +$('#srvSort').value || 0
+      };
+      const write = (r) => (id ? B.q(B.db.from('ClinicServices').update(r).eq('ServiceID', +id)) : B.q(B.db.from('ClinicServices').insert(r)));
+      try { await write({ ...row, ...adv }); }
+      catch (err) {
+        // database not updated yet (006): save the basics and tell the admin
+        if (!/column|schema cache/i.test(err.message || '')) throw err;
+        await write(row);
+        B.toast('اتحفظت الأسعار بس. الإعدادات المتقدمة محتاجة تشغيل ملف 006 في Supabase', 'warn');
+      }
       B.toast('تم حفظ الخدمة', 'success');
       resetSrv(); await loadServices();
     });
@@ -205,7 +224,8 @@
     $('#userTable tbody').innerHTML = data.users.map((u) => `<tr>
       <td data-label="المستخدم"><div class="row" style="flex-wrap:nowrap"><span class="avatar">${esc(B.initials(u.FullName))}</span><div><b>${esc(u.FullName)}</b>${u.IsSuperAdmin ? ' <span class="chip chip-ink">مالك النظام</span>' : ''}<div class="small muted ltr">${esc(u.Username)}</div></div></div></td>
       <td data-label="الدور"><span class="chip chip-iris">${esc(B.roleLabel(roleName(u)))}</span>${u.Notes ? `<div class="small muted">${esc(u.Notes)}</div>` : ''}</td>
-      <td data-label="الشاشات"><div class="row" style="gap:4px">${String(u.AllowedScreens || '').split(',').filter(Boolean).map((s) => `<span class="chip">${esc(SCREEN_LABEL[s.trim()] || s)}</span>`).join('')}</div></td>
+      <td data-label="الشاشات"><div class="row" style="gap:4px">${String(u.AllowedScreens || '').split(',').filter(Boolean).map((s) => `<span class="chip">${esc(SCREEN_LABEL[s.trim()] || s)}</span>`).join('')}
+        ${u.AllowedRooms ? String(u.AllowedRooms).split(',').map((r) => `<span class="chip chip-ink">${esc(r)}</span>`).join('') : ''}</div></td>
       <td data-label="الدخول">${u.IsActive === false ? '<span class="chip chip-red">موقوف</span>' : u.AuthUserId ? '<span class="chip chip-green">مفعّل</span>' : '<span class="chip chip-amber">بدون كلمة مرور</span>'}</td>
       <td class="actions">${u.IsSuperAdmin && !me.IsSuperAdmin ? '<span class="small muted">محمي</span>' : `<button class="btn btn-sm" data-edit-user="${u.UserID}">${B.icon('edit')}تعديل</button>`}</td></tr>`).join('');
   }
@@ -226,6 +246,8 @@
     const scr = String(u.AllowedScreens || '').toLowerCase();
     setScreens(scr === 'all' ? ['admin', 'reception', 'doctor', 'callcenter', 'dilation'] : scr.split(',').map((s) => s.trim()));
     $('#uActive').checked = u.IsActive !== false;
+    const ur = String(u.AllowedRooms || '').split(',').map((x) => x.trim()).filter(Boolean);
+    B.$$('#roomsBox input').forEach((i) => { i.checked = ur.includes(i.value); });
     $('#userFormTitle').textContent = 'تعديل مستخدم'; $('#userDelete').hidden = u.UserID === me.UserID;
   });
   $('#userForm').addEventListener('submit', (e) => {
@@ -233,12 +255,17 @@
     B.run(e.submitter, async () => {
       const screens = B.$$('#screensBox input:checked').map((i) => i.value);
       if (!screens.length) throw new Error('اختر شاشة واحدة على الأقل');
-      await B.rpc('admin_save_user', {
+      const savedId = await B.rpc('admin_save_user', {
         p_user_id: +$('#userId').value || 0, p_username: $('#uUsername').value.trim(), p_full_name: $('#uFullName').value.trim(),
         p_role_name: $('#uRole').value, p_doctor_scope: isDoctorRole($('#uRole').value) ? $('#uScope').value : null,
         p_title: $('#uTitle').value.trim() || null, p_allowed_screens: screens.join(','), p_password: $('#uPassword').value || null,
         p_is_active: $('#uActive').checked
       });
+      const uid = +$('#userId').value || +savedId || 0;
+      if (rooms.length && uid) {
+        const picked = B.$$('#roomsBox input:checked').map((i) => i.value);
+        await B.rpc('admin_set_user_rooms', { p_user_id: uid, p_rooms: picked.join(',') }).catch(() => {});
+      }
       B.toast('تم حفظ المستخدم', 'success'); resetUser(); await loadUsers();
     });
   });
@@ -386,6 +413,100 @@
       <div class="box">${B.$$('#rStats .stat').map((s) => `<b>${esc(s.querySelector('.s-lbl').textContent)}:</b> ${esc(s.querySelector('.s-val').textContent)}`).join(' &nbsp; | &nbsp; ')}</div>
       <h4>حسب القسم</h4>${t('rByDept')}<h4>حسب الطبيب</h4>${t('rByDoc')}<h4>أكثر الخدمات</h4>${t('rBySrv')}<h4>نقدي وتأمين</h4>${t('rByPay')}
       <div class="foot">طُبع بواسطة ${esc(me.FullName)} — ${B.fmtDateTime(new Date())}</div>`, { title: 'تقرير النشاط' });
+  });
+
+  // ------------------------------------------------------------------
+  // Clinic rooms & medical devices
+  // ------------------------------------------------------------------
+  let rooms = [], devices = [], devConn = 'serial';
+  $('#roomDept').innerHTML = '<option value="">أي قسم</option>' + C.departments.map((d) => `<option value="${esc(d.id)}">${esc(d.label)}</option>`).join('');
+  async function loadRooms() {
+    try {
+      [rooms, devices] = await Promise.all([
+        B.q(B.db.from('ClinicRooms').select('*').order('SortOrder').order('Name')),
+        B.q(B.db.from('MedicalDevices').select('*').order('Name'))
+      ]);
+      $('#roomsMissing').hidden = true;
+    } catch (e) { rooms = []; devices = []; $('#roomsMissing').hidden = false; }
+    renderRooms();
+  }
+  function renderRooms() {
+    const doctorsIn = (name) => data.users.filter((u) => String(u.AllowedRooms || '').split(',').map((x) => x.trim()).includes(name)).map((u) => u.FullName);
+    $('#roomTable tbody').innerHTML = rooms.length ? rooms.map((r) => `<tr>
+      <td data-label="العيادة"><b>${esc(r.Name)}</b>${r.IsActive === false ? ' <span class="chip">موقوفة</span>' : ''}</td>
+      <td data-label="القسم">${esc((C.departments.find((d) => d.id === r.Department) || {}).label || r.Department || 'أي قسم')}</td>
+      <td data-label="المكان">${esc(r.Floor || '—')}</td>
+      <td data-label="الأطباء المسموح لهم">${doctorsIn(r.Name).map((n) => `<span class="chip">${esc(n)}</span>`).join(' ') || '<span class="muted small">الكل</span>'}</td>
+      <td class="actions"><button class="btn btn-sm" data-edit-room="${r.RoomID}">${B.icon('edit')}تعديل</button></td></tr>`).join('')
+      : '<tr><td colspan="5" class="muted" style="text-align:center;padding:20px">لا توجد عيادات بعد</td></tr>';
+    const KIND = { autoref: 'أوتورف', tonometer: 'ضغط العين', lensmeter: 'لينسميتر', keratometer: 'كيراتوميتر', oct: 'OCT / أشعة', other: 'آخر' };
+    $('#devTable tbody').innerHTML = devices.length ? devices.map((d) => `<tr>
+      <td data-label="الجهاز"><b>${esc(d.Name)}</b><div class="small muted ltr">${esc(d.Model || '')}</div></td>
+      <td data-label="النوع">${esc(KIND[d.Kind] || d.Kind)}</td>
+      <td data-label="الربط">${d.Connection === 'serial' ? `<span class="chip chip-iris">كابل • <span class="ltr">${d.BaudRate || 9600}</span></span>` : '<span class="chip">ملف من الشبكة</span>'}</td>
+      <td data-label="العيادة">${esc(d.Room || '—')}</td>
+      <td class="actions"><button class="btn btn-sm" data-edit-dev="${d.DeviceID}">${B.icon('edit')}تعديل</button></td></tr>`).join('')
+      : '<tr><td colspan="5" class="muted" style="text-align:center;padding:20px">لا توجد أجهزة متسجلة</td></tr>';
+    $('#devRoom').innerHTML = '<option value="">—</option>' + rooms.map((r) => `<option>${esc(r.Name)}</option>`).join('');
+    const keep = B.$$('#roomsBox input:checked').map((i) => i.value);
+    $('#roomsBox').innerHTML = rooms.length ? rooms.filter((r) => r.IsActive !== false).map((r) => `<label class="check"><input type="checkbox" value="${esc(r.Name)}" ${keep.includes(r.Name) ? 'checked' : ''}>${esc(r.Name)}</label>`).join('')
+      : '<span class="small muted">أضف العيادات من "العيادات والأجهزة"</span>';
+  }
+  const resetRoom = () => { $('#roomForm').reset(); $('#roomId').value = ''; $('#roomActive').checked = true; $('#roomFormTitle').textContent = 'عيادة / غرفة جديدة'; $('#roomDelete').hidden = true; };
+  const resetDev = () => { $('#devForm').reset(); $('#devId').value = ''; $('#devActive').checked = true; setConn('serial'); $('#devFormTitle').textContent = 'جهاز جديد'; $('#devDelete').hidden = true; };
+  function setConn(c) {
+    devConn = c;
+    B.$$('#devConn [data-conn]').forEach((b) => b.classList.toggle('active', b.dataset.conn === c));
+    B.$$('[data-conn-box]').forEach((x) => (x.hidden = x.dataset.connBox !== c));
+  }
+  $('#devConn').addEventListener('click', (e) => { const b = e.target.closest('[data-conn]'); if (b) setConn(b.dataset.conn); });
+  $('#roomNew').addEventListener('click', resetRoom);
+  $('#devNew').addEventListener('click', resetDev);
+  $('#roomTable').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-edit-room]'); if (!b) return;
+    const r = rooms.find((x) => String(x.RoomID) === b.dataset.editRoom); if (!r) return;
+    $('#roomId').value = r.RoomID; $('#roomName').value = r.Name; $('#roomDept').value = r.Department || '';
+    $('#roomFloor').value = r.Floor || ''; $('#roomActive').checked = r.IsActive !== false;
+    $('#roomFormTitle').textContent = 'تعديل ' + r.Name; $('#roomDelete').hidden = false;
+  });
+  $('#devTable').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-edit-dev]'); if (!b) return;
+    const d = devices.find((x) => String(x.DeviceID) === b.dataset.editDev); if (!d) return;
+    $('#devId').value = d.DeviceID; $('#devName').value = d.Name; $('#devKind').value = d.Kind; $('#devModel').value = d.Model || '';
+    setConn(d.Connection === 'serial' ? 'serial' : 'file');
+    $('#devBaud').value = String(d.BaudRate || 9600); $('#devBits').value = String(d.DataBits || 8); $('#devParity').value = d.Parity || 'none';
+    $('#devStop').value = String(d.StopBits || 1); $('#devRoom').value = d.Room || ''; $('#devNotes').value = d.Notes || '';
+    $('#devActive').checked = d.IsActive !== false; $('#devFormTitle').textContent = 'تعديل ' + d.Name; $('#devDelete').hidden = false;
+  });
+  $('#roomForm').addEventListener('submit', (e) => {
+    e.preventDefault();
+    B.run(e.submitter, async () => {
+      const row = { Name: $('#roomName').value.trim(), Department: $('#roomDept').value || null, Floor: $('#roomFloor').value.trim() || null, IsActive: $('#roomActive').checked };
+      if (!row.Name) throw new Error('اكتب اسم العيادة');
+      const id = $('#roomId').value;
+      if (id) await B.q(B.db.from('ClinicRooms').update(row).eq('RoomID', +id)); else await B.q(B.db.from('ClinicRooms').insert(row));
+      resetRoom(); await loadRooms();
+    }, 'تم حفظ العيادة');
+  });
+  $('#roomDelete').addEventListener('click', async (e) => {
+    if (!(await B.confirm('حذف العيادة دي؟', { danger: true, okText: 'حذف' }))) return;
+    B.run(e.target.closest('button'), async () => { await B.q(B.db.from('ClinicRooms').delete().eq('RoomID', +$('#roomId').value)); resetRoom(); await loadRooms(); }, 'تم الحذف');
+  });
+  $('#devForm').addEventListener('submit', (e) => {
+    e.preventDefault();
+    B.run(e.submitter, async () => {
+      const row = { Name: $('#devName').value.trim(), Kind: $('#devKind').value, Model: $('#devModel').value.trim() || null, Connection: devConn,
+        BaudRate: +$('#devBaud').value, DataBits: +$('#devBits').value, Parity: $('#devParity').value, StopBits: +$('#devStop').value,
+        Room: $('#devRoom').value || null, Notes: $('#devNotes').value.trim() || null, IsActive: $('#devActive').checked };
+      if (!row.Name) throw new Error('اكتب اسم الجهاز');
+      const id = $('#devId').value;
+      if (id) await B.q(B.db.from('MedicalDevices').update(row).eq('DeviceID', +id)); else await B.q(B.db.from('MedicalDevices').insert(row));
+      resetDev(); await loadRooms();
+    }, 'تم حفظ الجهاز');
+  });
+  $('#devDelete').addEventListener('click', async (e) => {
+    if (!(await B.confirm('حذف الجهاز ده؟', { danger: true, okText: 'حذف' }))) return;
+    B.run(e.target.closest('button'), async () => { await B.q(B.db.from('MedicalDevices').delete().eq('DeviceID', +$('#devId').value)); resetDev(); await loadRooms(); }, 'تم الحذف');
   });
 
   // ------------------------------------------------------------------
@@ -733,8 +854,9 @@
   B.$$('[data-reset]').forEach((b) => b.addEventListener('click', () => ({ srv: resetSrv, med: resetMed, user: resetUser, ins: resetIns })[b.dataset.reset]()));
   resetSrv(); resetUser();
   const initial = location.hash.slice(1);
-  const tabs = ['monitor', 'patients', 'services', 'meds', 'users', 'insurance', 'merge', 'reports', 'audit'].concat(me.IsSuperAdmin ? ['brand'] : []);
+  const tabs = ['monitor', 'patients', 'rooms', 'services', 'meds', 'users', 'insurance', 'merge', 'reports', 'audit'].concat(me.IsSuperAdmin ? ['brand'] : []);
   if (me.IsSuperAdmin) { $('#tabBrand').hidden = false; initBrand(); }
   switchTab(tabs.includes(initial) ? initial : 'monitor');
   await Promise.all([loadStats, loadServices, loadMeds, loadUsers, loadIns].map((f) => B.run(null, f)));
+  loadRooms();
 })();

@@ -140,7 +140,7 @@
 
   async function load() {
     const [q, a] = await Promise.all([
-      B.q(B.db.from('PatientQueue').select('QueueID,QueueNumber,PatientID,Department,DoctorName,Status,CalledAt')
+      B.q(B.db.from('PatientQueue').select('*')
         .eq('VisitDate', B.today()).neq('Status', 'Finished').order('QueueNumber')),
       B.q(B.db.from('ArrivalTickets').select('ArrivalID,Prefix,Number,Counter,CalledAt,Status,VisitKind')
         .eq('VisitDate', B.today()).in('Status', ['Waiting', 'Called', 'Served']).order('ArrivalID')).catch(() => [])
@@ -165,7 +165,7 @@
       counter: r.Counter || '', speech: B.callText('counter', { prefix: r.Prefix, number: r.Number, counter: place }) };
   }
   function queueItem(r) {
-    const place = deptLabel(r.Department);
+    const place = r.Room || deptLabel(r.Department);
     return { key: 'q' + r.QueueID + r.CalledAt, at: r.CalledAt, code: String(r.QueueNumber), name: shortName(r.patient.FullName), place,
       sub: r.DoctorName ? 'د. ' + r.DoctorName : '',
       speech: B.callText('clinic', { number: r.QueueNumber, name: shortName(r.patient.FullName), dept: place, doctor: r.DoctorName }) };

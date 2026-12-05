@@ -53,11 +53,71 @@
         <button data-tab="meds"><span data-i="pill"></span><b>الأدوية</b><small>قائمة الروشتة</small></button>
         <button data-tab="users"><span data-i="key"></span><b>المستخدمون</b><small>الحسابات والصلاحيات</small></button>
         <button data-tab="insurance"><span data-i="building"></span><b>التأمين</b><small>الشركات ونسب التحمل</small></button>
+        <button data-tab="rooms"><span data-i="monitor"></span><b>العيادات والأجهزة</b><small>عيادة 1، 2، وربط الأجهزة</small></button>
         <button data-tab="merge"><span data-i="merge"></span><b>دمج الملفات</b><small>الملفات المتكررة</small></button>
         <button data-tab="brand" id="tabBrand" hidden><span data-i="image"></span><b>هوية المركز</b><small>الاسم والألوان والطباعة والنداء</small></button>
       </div>
     </div>
   </nav>
+
+  <!-- Rooms & devices -->
+  <section data-pane="rooms" class="stack" hidden>
+    <div class="callout warn" id="roomsMissing" hidden>العيادات والأجهزة محتاجة ملف <b>006_services_rooms.sql</b> يتشغل في Supabase.</div>
+    <div class="split">
+      <form class="panel sticky-side" id="roomForm" autocomplete="off">
+        <div class="panel-head"><div class="panel-title" id="roomFormTitle">عيادة / غرفة جديدة</div><button type="button" class="btn btn-ghost btn-sm" id="roomNew" data-i="plus">جديد</button></div>
+        <div class="panel-body stack">
+          <input type="hidden" id="roomId">
+          <div class="field"><label for="roomName">الاسم<span class="req">*</span></label><input class="input" id="roomName" placeholder="عيادة 3"></div>
+          <div class="grid g-2">
+            <div class="field"><label for="roomDept">القسم</label><select class="select" id="roomDept"></select></div>
+            <div class="field"><label for="roomFloor">الدور / المكان</label><input class="input" id="roomFloor" placeholder="الدور الأول"></div>
+          </div>
+          <label class="check"><input type="checkbox" id="roomActive" checked>مفعّلة</label>
+          <div class="small muted">الدكتور بيختار العيادة اللي قاعد فيها من شاشته، والنداء على شاشة الانتظار بيقول "تفضل إلى عيادة 2".</div>
+        </div>
+        <div class="panel-foot"><button type="button" class="btn btn-danger" id="roomDelete" hidden data-i="trash">حذف</button><button class="btn btn-primary" type="submit" data-i="save">حفظ</button></div>
+      </form>
+      <div class="panel">
+        <div class="panel-head"><div class="panel-title"><span data-i="monitor"></span>العيادات والغرف</div></div>
+        <div class="panel-body flush"><div class="table-wrap"><table class="table cards" id="roomTable"><thead><tr><th>العيادة</th><th>القسم</th><th>المكان</th><th>الأطباء المسموح لهم</th><th></th></tr></thead><tbody></tbody></table></div></div>
+      </div>
+    </div>
+
+    <div class="split">
+      <form class="panel sticky-side" id="devForm" autocomplete="off">
+        <div class="panel-head"><div class="panel-title" id="devFormTitle">جهاز جديد</div><button type="button" class="btn btn-ghost btn-sm" id="devNew" data-i="plus">جديد</button></div>
+        <div class="panel-body stack">
+          <input type="hidden" id="devId">
+          <div class="field"><label for="devName">اسم الجهاز<span class="req">*</span></label><input class="input" id="devName" placeholder="أوتورف عيادة 1"></div>
+          <div class="grid g-2">
+            <div class="field"><label for="devKind">النوع</label><select class="select" id="devKind">
+              <option value="autoref">أوتورفراكتوميتر (مقاسات)</option><option value="tonometer">جهاز ضغط العين</option><option value="lensmeter">لينسميتر (مقاس النظارة)</option>
+              <option value="keratometer">كيراتوميتر</option><option value="oct">OCT / أشعة</option><option value="other">جهاز آخر</option></select></div>
+            <div class="field"><label for="devModel">الموديل</label><input class="input ltr" id="devModel" placeholder="Nidek ARK-1 / Topcon KR-800"></div>
+          </div>
+          <div class="field"><span class="label">طريقة الربط</span>
+            <div class="seg" id="devConn"><button type="button" data-conn="serial" class="active">كابل سيريال (RS-232 / USB)</button><button type="button" data-conn="file">ملف من الشبكة</button></div></div>
+          <div class="grid g-4 keep" data-conn-box="serial">
+            <div class="field"><label for="devBaud">السرعة (Baud)</label><select class="select" id="devBaud"><option>2400</option><option>4800</option><option selected>9600</option><option>19200</option><option>38400</option><option>115200</option></select></div>
+            <div class="field"><label for="devBits">Data bits</label><select class="select" id="devBits"><option>7</option><option selected>8</option></select></div>
+            <div class="field"><label for="devParity">Parity</label><select class="select" id="devParity"><option value="none">None</option><option value="even">Even</option><option value="odd">Odd</option></select></div>
+            <div class="field"><label for="devStop">Stop bits</label><select class="select" id="devStop"><option selected>1</option><option>2</option></select></div>
+          </div>
+          <div class="callout info small" data-conn-box="file" hidden>الجهاز اللي على الشبكة بيحفظ نتيجة كل مريض كملف (TXT أو XML) في فولدر مشترك. الدكتور بيدوس "استيراد من جهاز" ويختار الملف، والمقاسات بتتملى لوحدها.</div>
+          <div class="field"><label for="devRoom">العيادة</label><select class="select" id="devRoom"></select></div>
+          <div class="field"><label for="devNotes">ملاحظات</label><input class="input" id="devNotes"></div>
+          <label class="check"><input type="checkbox" id="devActive" checked>مفعّل</label>
+        </div>
+        <div class="panel-foot"><button type="button" class="btn btn-danger" id="devDelete" hidden data-i="trash">حذف</button><button class="btn btn-primary" type="submit" data-i="save">حفظ</button></div>
+      </form>
+      <div class="panel">
+        <div class="panel-head"><div class="panel-title"><span data-i="activity"></span>الأجهزة الطبية</div></div>
+        <div class="panel-body flush"><div class="table-wrap"><table class="table cards" id="devTable"><thead><tr><th>الجهاز</th><th>النوع</th><th>الربط</th><th>العيادة</th><th></th></tr></thead><tbody></tbody></table></div></div>
+        <div class="panel-body small muted">الربط بالكابل بيشتغل من متصفح <b>Chrome</b> أو <b>Edge</b> على الكمبيوتر اللي الجهاز متوصل بيه. أول مرة المتصفح بيسأل "اختار المنفذ" (COM).</div>
+      </div>
+    </div>
+  </section>
 
   <!-- Patients registry -->
   <section data-pane="patients" class="stack" hidden>
@@ -106,13 +166,33 @@
           <div class="field"><label for="srvBoth">سعر العينين <button type="button" class="btn btn-ghost btn-sm" id="btnDouble" style="min-height:0;padding:0 6px">×2</button></label><input class="input" type="number" min="0" id="srvBoth"></div>
         </div>
         <div class="field cat-surgery"><label for="srvSurgPrice">سعر العملية الإجمالي</label><input class="input" type="number" min="0" id="srvSurgPrice"></div>
-        <label class="check"><input type="checkbox" id="srvActive" checked>متاحة للحجز</label>
+        <details class="adv" id="srvAdv">
+          <summary>إعدادات متقدمة للخدمة</summary>
+          <div class="stack" style="gap:12px;margin-top:10px">
+            <div class="grid g-2">
+              <div class="field"><label for="srvNameEn">الاسم بالإنجليزي</label><input class="input ltr" id="srvNameEn" placeholder="OCT Macula"></div>
+              <div class="field"><label for="srvCode">كود الخدمة</label><input class="input ltr" id="srvCode" placeholder="INV-0001"></div>
+            </div>
+            <div class="field"><label for="srvDesc">وصف / تعليمات للمريض</label><input class="input" id="srvDesc" placeholder="مثال: الصيام غير مطلوب، يحضر بالنظارة"></div>
+            <div class="toggle-list">
+              <label class="toggle-row"><input type="checkbox" id="srvBooking" checked><span><b>متاحة للحجز من الكول سنتر</b><small>لو مقفولة، الخدمة مش هتظهر للموظف في الحجز</small></span></label>
+              <label class="toggle-row"><input type="checkbox" id="srvInsOnly"><span><b>للتأمين فقط</b><small>ماتظهرش في الاستقبال للمريض النقدي</small></span></label>
+              <label class="toggle-row"><input type="checkbox" id="srvPriceEdit"><span><b>الاستقبال يقدر يغير السعر</b><small>لو مقفولة، خانة السعر بتتقفل عند قطع التذكرة</small></span></label>
+              <label class="toggle-row"><input type="checkbox" id="srvPreApproval"><span><b>محتاجة موافقة مسبقة من التأمين</b><small>بيظهر تنبيه للاستقبال قبل قطع التذكرة لمريض التأمين</small></span></label>
+            </div>
+            <div class="grid g-2">
+              <div class="field"><label for="srvColor">لون الخدمة في الجداول</label><input class="input" type="color" id="srvColor" value="#0E7C86" style="padding:4px;height:42px"></div>
+              <div class="field"><label for="srvSort">الترتيب في القوائم</label><input class="input" type="number" id="srvSort" value="0"></div>
+            </div>
+          </div>
+        </details>
+        <label class="check"><input type="checkbox" id="srvActive" checked>الخدمة مفعّلة</label>
       </div>
       <div class="panel-foot"><button type="button" class="btn btn-danger" id="srvDelete" hidden data-i="trash">حذف</button><button class="btn btn-primary" type="submit" data-i="save">حفظ</button></div>
     </form>
     <div class="panel">
       <div class="panel-head"><div class="seg" id="srvFilter"></div></div>
-      <div class="panel-body flush"><div class="table-wrap"><table class="table cards" id="srvTable"><thead><tr><th>الخدمة</th><th>القسم</th><th>التسعير</th><th>الحالة</th><th></th></tr></thead><tbody></tbody></table></div></div>
+      <div class="panel-body flush"><div class="table-wrap"><table class="table cards" id="srvTable"><thead><tr><th>الخدمة</th><th>القسم</th><th>التسعير</th><th>الإعدادات</th><th>الحالة</th><th></th></tr></thead><tbody></tbody></table></div></div>
     </div>
   </section>
 
@@ -161,12 +241,15 @@
           <div class="row" style="gap:6px" id="screensBox">
             <label class="check"><input type="checkbox" value="reception">الاستقبال</label>
             <label class="check"><input type="checkbox" value="doctor">العيادة</label>
+            <label class="check"><input type="checkbox" value="flow">إدارة الطوابير</label>
             <label class="check"><input type="checkbox" value="dilation">القطرات</label>
             <label class="check"><input type="checkbox" value="callcenter">الكول سنتر</label>
             <label class="check"><input type="checkbox" value="callcenter_admin">إدارة جداول العيادات</label>
             <label class="check"><input type="checkbox" value="kiosk">ماكينة الأرقام</label>
             <label class="check"><input type="checkbox" value="admin">الإدارة</label>
           </div></div>
+        <div class="field"><span class="label">العيادات اللي يشتغل فيها <small class="muted">(لو مش محدد = كل العيادات)</small></span>
+          <div class="row" style="gap:6px" id="roomsBox"><span class="small muted">أضف العيادات من "العيادات والأجهزة"</span></div></div>
         <label class="check"><input type="checkbox" id="uActive" checked>الحساب مفعّل</label>
       </div>
       <div class="panel-foot"><button type="button" class="btn btn-danger" id="userDelete" hidden data-i="trash">حذف</button><button class="btn btn-primary" type="submit" data-i="save">حفظ</button></div>
