@@ -14,6 +14,7 @@
     B.$$('#adminTabs button').forEach((b) => b.classList.toggle('active', b.dataset.tab === tab));
     B.$$('[data-pane]').forEach((p) => (p.hidden = p.dataset.pane !== tab));
     if (tab === 'audit') B.run(null, loadAudit);
+    if (tab === 'reports' && !reportLoaded) { reportLoaded = true; B.run(null, loadReport); }
     history.replaceState(null, '', '#' + tab);
   }
   $('#adminTabs').addEventListener('click', (e) => { const b = e.target.closest('[data-tab]'); if (b) switchTab(b.dataset.tab); });
@@ -162,14 +163,14 @@
   // ------------------------------------------------------------------
   // Users
   // ------------------------------------------------------------------
-  const ROLE_SCREENS = { Consultant: ['doctor'], Specialist: ['doctor'], Resident: ['doctor', 'dilation'], Reception: ['reception'], CallCenter: ['callcenter'], Dilation: ['dilation'], Admin: ['admin', 'reception', 'doctor', 'callcenter', 'dilation'] };
+  const ROLE_SCREENS = { Consultant: ['doctor'], Specialist: ['doctor'], Resident: ['doctor', 'dilation'], Reception: ['reception'], CallCenter: ['callcenter'], Dilation: ['dilation'], Kiosk: ['kiosk'], Admin: ['admin', 'reception', 'doctor', 'callcenter', 'dilation'] };
   const isDoctorRole = (r) => ['Consultant', 'Specialist', 'Resident'].includes(r);
   function setScreens(list) { B.$$('#screensBox input').forEach((i) => (i.checked = list.includes(i.value))); }
   $('#uRole').addEventListener('change', () => { setScreens(ROLE_SCREENS[$('#uRole').value] || []); $('#scopeBox').hidden = !isDoctorRole($('#uRole').value); });
 
   async function loadUsers() {
     const [users, roles] = await Promise.all([
-      B.q(B.db.from('Users').select('UserID,Username,FullName,RoleID,DoctorScope,Notes,AllowedScreens,IsActive,AuthUserId').order('FullName')),
+      B.q(B.db.from('Users').select('*').order('FullName')),
       B.q(B.db.from('Roles').select('RoleID,RoleName'))
     ]);
     data.users = users; data.roles = roles;
@@ -179,11 +180,11 @@
   const SCREEN_LABEL = Object.fromEntries(B.SCREENS.map((s) => [s.id, s.label]));
   function renderUsers() {
     $('#userTable tbody').innerHTML = data.users.map((u) => `<tr>
-      <td data-label="المستخدم"><div class="row" style="flex-wrap:nowrap"><span class="avatar">${esc(B.initials(u.FullName))}</span><div><b>${esc(u.FullName)}</b><div class="small muted ltr">${esc(u.Username)}</div></div></div></td>
+      <td data-label="المستخدم"><div class="row" style="flex-wrap:nowrap"><span class="avatar">${esc(B.initials(u.FullName))}</span><div><b>${esc(u.FullName)}</b>${u.IsSuperAdmin ? ' <span class="chip chip-ink">مالك النظام</span>' : ''}<div class="small muted ltr">${esc(u.Username)}</div></div></div></td>
       <td data-label="الدور"><span class="chip chip-iris">${esc(B.roleLabel(roleName(u)))}</span>${u.Notes ? `<div class="small muted">${esc(u.Notes)}</div>` : ''}</td>
       <td data-label="الشاشات"><div class="row" style="gap:4px">${String(u.AllowedScreens || '').split(',').filter(Boolean).map((s) => `<span class="chip">${esc(SCREEN_LABEL[s.trim()] || s)}</span>`).join('')}</div></td>
       <td data-label="الدخول">${u.IsActive === false ? '<span class="chip chip-red">موقوف</span>' : u.AuthUserId ? '<span class="chip chip-green">مفعّل</span>' : '<span class="chip chip-amber">بدون كلمة مرور</span>'}</td>
-      <td class="actions"><button class="btn btn-sm" data-edit-user="${u.UserID}">${B.icon('edit')}تعديل</button></td></tr>`).join('');
+      <td class="actions">${u.IsSuperAdmin && !me.IsSuperAdmin ? '<span class="small muted">محمي</span>' : `<button class="btn btn-sm" data-edit-user="${u.UserID}">${B.icon('edit')}تعديل</button>`}</td></tr>`).join('');
   }
   function resetUser() {
     $('#userForm').reset(); $('#userId').value = ''; $('#uActive').checked = true;
@@ -293,9 +294,81 @@
   });
 
   // ------------------------------------------------------------------
+  // Reports
+  // ------------------------------------------------------------------
+  let reportLoaded = false, lastReport = null;
+  function setRange(kind) {
+    const today = B.today();
+    const d = new Date(today + 'T12:00:00');
+    let from = today;
+    if (kind === 'week') { d.setDate(d.getDate() - 6); from = d.toISOString().slice(0, 10); }
+    if (kind === 'month') from = today.slice(0, 8) + '01';
+    $('#rFrom').value = from; $('#rTo').value = today;
+    B.$$('#rQuick button').forEach((b) => b.classList.toggle('active', b.dataset.range === kind));
+  }
+  setRange('today');
+  $('#rQuick').addEventListener('click', (e) => { const b = e.target.closest('[data-range]'); if (b) { setRange(b.dataset.range); B.run(null, loadReport); } });
+  $('#btnReport').addEventListener('click', (e) => B.run(e.currentTarget, loadReport));
+
+  async function loadReport() {
+    const from = $('#rFrom').value, to = $('#rTo').value;
+    if (!from || !to || from > to) throw new Error('اختر فترة صحيحة');
+    const [tickets, visits, invoices] = await Promise.all([
+      B.q(B.db.from('PatientQueue').select('QueueID,Department,ServiceType,DoctorName,Price,Status,VisitDate,InvoiceID').gte('VisitDate', from).lte('VisitDate', to).limit(20000)),
+      B.q(B.db.from('Visits').select('VisitID,DoctorName,Department').gte('VisitDate', from).lte('VisitDate', to).limit(20000)),
+      B.q(B.db.from('Invoices').select('InvoiceID,Amount,PaymentMethod,InsuranceCompany,PatientShare,InsuranceShare,IsCancelled')
+        .gte('CreatedDate', from + 'T00:00:00+02:00').lte('CreatedDate', to + 'T23:59:59+02:00').limit(20000))
+    ]);
+    const sum = (arr, f) => arr.reduce((a, x) => a + Number(f(x) || 0), 0);
+    const group = (arr, key) => arr.reduce((m, x) => { const k = key(x) || '—'; (m[k] = m[k] || []).push(x); return m; }, {});
+    const inv = invoices.filter((i) => !i.IsCancelled);
+    const total = sum(tickets, (t) => t.Price);
+    const patientPart = sum(inv, (i) => i.PatientShare ?? i.Amount);
+    const days = Math.round((new Date(to) - new Date(from)) / 864e5) + 1;
+    $('#rStats').innerHTML = [
+      ['ticket', tickets.length, 'تذكرة'], ['stethoscope', visits.length, 'كشف محفوظ'],
+      ['receipt', B.money(total), 'إجمالي الرسوم'], ['users', B.money(patientPart), 'المحصّل من المرضى']
+    ].map(([i, v, l]) => `<div class="stat"><span class="avatar">${B.icon(i)}</span><div><div class="s-val">${esc(v)}</div><div class="s-lbl">${l}</div></div></div>`).join('');
+
+    const deptRows = Object.entries(group(tickets, (t) => t.Department)).sort((a, b) => b[1].length - a[1].length);
+    const invById = Object.fromEntries(inv.map((i) => [i.InvoiceID, i]));
+    $('#rByDept tbody').innerHTML = deptRows.map(([k, list]) => `<tr><td data-label="القسم" class="strong">${esc((C.departments.find((d) => d.id === k) || {}).label || k)}</td>
+      <td data-label="تذاكر"><span class="num">${list.length}</span></td><td data-label="الرسوم"><span class="num">${B.money(sum(list, (t) => t.Price))}</span></td>
+      <td data-label="نصيب المرضى"><span class="num">${B.money(sum(list, (t) => (invById[t.InvoiceID] || {}).PatientShare ?? t.Price))}</span></td></tr>`).join('') || emptyRow(4);
+
+    const visitsByDoc = group(visits, (v) => v.DoctorName);
+    const docRows = Object.entries(group(tickets, (t) => t.DoctorName || 'عيادة عامة')).sort((a, b) => b[1].length - a[1].length);
+    $('#rByDoc tbody').innerHTML = docRows.map(([k, list]) => `<tr><td data-label="الطبيب" class="strong">${esc(k)}</td>
+      <td data-label="تذاكر"><span class="num">${list.length}</span></td><td data-label="كشوفات محفوظة"><span class="num">${(visitsByDoc[k] || []).length}</span></td>
+      <td data-label="الرسوم"><span class="num">${B.money(sum(list, (t) => t.Price))}</span></td></tr>`).join('') || emptyRow(4);
+
+    const srvRows = Object.entries(group(tickets, (t) => t.ServiceType)).sort((a, b) => b[1].length - a[1].length).slice(0, 15);
+    $('#rBySrv tbody').innerHTML = srvRows.map(([k, list]) => `<tr><td data-label="الخدمة">${esc(k)}</td><td data-label="العدد"><span class="num">${list.length}</span></td>
+      <td data-label="الرسوم"><span class="num">${B.money(sum(list, (t) => t.Price))}</span></td></tr>`).join('') || emptyRow(3);
+
+    const payRows = Object.entries(group(inv, (i) => i.PaymentMethod === 'تأمين' ? 'تأمين — ' + (i.InsuranceCompany || 'غير محدد') : 'نقدي'))
+      .sort((a, b) => sum(b[1], (i) => i.Amount) - sum(a[1], (i) => i.Amount));
+    $('#rByPay tbody').innerHTML = payRows.map(([k, list]) => `<tr><td data-label="طريقة الدفع / الجهة" class="strong">${esc(k)}</td>
+      <td data-label="فواتير"><span class="num">${list.length}</span></td><td data-label="الإجمالي"><span class="num">${B.money(sum(list, (i) => i.Amount))}</span></td>
+      <td data-label="على الجهة"><span class="num">${B.money(sum(list, (i) => i.InsuranceShare))}</span></td></tr>`).join('') || emptyRow(4);
+    lastReport = { from, to, days };
+  }
+  const emptyRow = (n) => `<tr><td colspan="${n}" class="muted" style="text-align:center;padding:18px">لا توجد بيانات في هذه الفترة</td></tr>`;
+
+  $('#btnReportPrint').addEventListener('click', () => {
+    if (!lastReport) { B.toast('اعرض التقرير أولاً', 'warn'); return; }
+    const t = (id) => `<table>${$('#' + id).innerHTML}</table>`;
+    B.print(`${B.letterhead('تقرير النشاط', 'ACTIVITY REPORT')}
+      <div class="meta"><div><b>من:</b> ${B.fmtDate(lastReport.from)}</div><div><b>إلى:</b> ${B.fmtDate(lastReport.to)}</div></div>
+      <div class="box">${B.$$('#rStats .stat').map((s) => `<b>${esc(s.querySelector('.s-lbl').textContent)}:</b> ${esc(s.querySelector('.s-val').textContent)}`).join(' &nbsp; | &nbsp; ')}</div>
+      <h4>حسب القسم</h4>${t('rByDept')}<h4>حسب الطبيب</h4>${t('rByDoc')}<h4>أكثر الخدمات</h4>${t('rBySrv')}<h4>نقدي وتأمين</h4>${t('rByPay')}
+      <div class="foot">طُبع بواسطة ${esc(me.FullName)} — ${B.fmtDateTime(new Date())}</div>`, { title: 'تقرير النشاط' });
+  });
+
+  // ------------------------------------------------------------------
   // Audit
   // ------------------------------------------------------------------
-  const ACTIONS = { TICKET: 'قطع تذكرة', VISIT_SAVE: 'حفظ كشف', PATIENT_MERGE: 'دمج ملفات', USER_SAVE: 'حفظ مستخدم', USER_DELETE: 'حذف مستخدم' };
+  const ACTIONS = { TICKET: 'قطع تذكرة', VISIT_SAVE: 'حفظ كشف', VISIT_EDIT: 'تعديل كشف', PATIENT_MERGE: 'دمج ملفات', USER_SAVE: 'حفظ مستخدم', USER_DELETE: 'حذف مستخدم', SETTINGS_SAVE: 'تعديل هوية المركز' };
   async function loadAudit() {
     const rows = await B.q(B.db.from('SystemAuditLogs').select('*').order('LogDateTime', { ascending: false }).limit(200));
     $('#auditTable tbody').innerHTML = rows.length ? rows.map((r) => `<tr>
@@ -307,9 +380,134 @@
   $('#btnAudit').addEventListener('click', () => B.run(null, loadAudit));
 
   // ------------------------------------------------------------------
+  // Center identity (owner only)
+  // ------------------------------------------------------------------
+  const PRESETS_COLORS = [
+    ['#0E7C86', '#0B2239', 'تركواز وكحلي'], ['#2563A8', '#0F1F3A', 'أزرق طبي'], ['#1F8A52', '#0E2A20', 'أخضر'],
+    ['#7A2E4A', '#2A0F1C', 'نبيتي'], ['#B26B00', '#2B1D0A', 'ذهبي'], ['#5B3FA0', '#1B1238', 'بنفسجي هادئ']
+  ];
+  let brandLogo = '';
+  function initBrand() {
+    $('#bDepts').innerHTML = C.departments.map((d, i) =>
+      `<div class="field"><label for="bDept${i}">اسم قسم: ${esc(B.DEFAULTS.deptLabels[d.id] || d.id)}</label><input class="input" id="bDept${i}" data-dept="${esc(d.id)}"></div>`).join('');
+    $('#bPresets').innerHTML = PRESETS_COLORS.map(([p, sdb, n]) =>
+      `<button type="button" class="chip" data-preset="${p}|${sdb}" title="${n}" style="padding:4px 10px;cursor:pointer;border:1px solid var(--line)">
+        <span class="dot" style="background:${p};width:14px;height:14px"></span><span class="dot" style="background:${sdb};width:14px;height:14px"></span>${n}</button>`).join('');
+    fillBrandForm(C);
+    B.decorate($('[data-pane="brand"]'));
+  }
+  function fillBrandForm(c) {
+    const set = (id, v) => ($('#' + id).value = v ?? '');
+    set('bClinic', c.clinicName); set('bClinicEn', c.clinicNameEn); set('bSystem', c.systemName); set('bSystemEn', c.systemNameEn);
+    set('bPhone', c.phone); set('bAddress', c.address); set('bFooter', c.ticketFooter); set('bDev', c.developer);
+    set('bPrimary', c.primaryColor); set('bPrimaryHex', c.primaryColor); set('bSidebar', c.sidebarColor); set('bSidebarHex', c.sidebarColor);
+    set('bSlotStart', c.slotStart); set('bSlotEnd', c.slotEnd); set('bSlotStep', c.slotStep); set('bCurrency', c.currency);
+    set('bCounters', (c.counters || []).join('، '));
+    set('bDilDefault', (c.dilationMinutes || {}).default); set('bDilCyclo', (c.dilationMinutes || {}).cyclo);
+    B.$$('#bDepts input').forEach((i) => {
+      const d = C.departments.find((x) => x.id === i.dataset.dept);
+      i.value = (c.deptLabels && c.deptLabels[i.dataset.dept]) || (d ? d.label : '');
+    });
+    brandLogo = c.logo || '';
+    renderBrandPreview();
+  }
+  function collectBrand() {
+    const v = (id) => $('#' + id).value.trim();
+    if (!v('bClinic') || !v('bSystem')) throw new Error('اسم المركز واسم النظام مطلوبان');
+    const hex = (x, d) => (/^#[0-9a-f]{6}$/i.test(x) ? x : d);
+    const deptLabels = {};
+    B.$$('#bDepts input').forEach((i) => { if (i.value.trim()) deptLabels[i.dataset.dept] = i.value.trim(); });
+    return {
+      clinicName: v('bClinic'), clinicNameEn: v('bClinicEn'), systemName: v('bSystem'), systemNameEn: v('bSystemEn'),
+      phone: v('bPhone'), address: v('bAddress'), ticketFooter: v('bFooter'), developer: v('bDev'), logo: brandLogo,
+      primaryColor: hex(v('bPrimaryHex'), B.DEFAULTS.primaryColor), sidebarColor: hex(v('bSidebarHex'), B.DEFAULTS.sidebarColor),
+      slotStart: v('bSlotStart') || '16:00', slotEnd: v('bSlotEnd') || '22:00', slotStep: Math.max(5, +v('bSlotStep') || 20),
+      currency: v('bCurrency') || 'ج.م',
+      counters: v('bCounters').split(/[,،]/).map((x) => x.trim()).filter(Boolean),
+      dilationMinutes: { default: Math.max(1, +v('bDilDefault') || 15), cyclo: Math.max(1, +v('bDilCyclo') || 45) },
+      deptLabels
+    };
+  }
+  function renderBrandPreview() {
+    let d;
+    try { d = collectBrand(); } catch (e) { d = { clinicName: $('#bClinic').value, systemName: $('#bSystem').value, primaryColor: $('#bPrimaryHex').value, sidebarColor: $('#bSidebarHex').value }; }
+    const mark = brandLogo ? `<img src="${brandLogo.replace(/"/g, '')}" alt="" style="width:40px;height:40px;object-fit:contain;background:#fff;border-radius:10px;padding:3px">`
+                           : `<span style="width:40px;height:40px;display:block;color:#5FD0D6">${B.iris()}</span>`;
+    $('#bLogoPreview').innerHTML = brandLogo ? `<img src="${brandLogo.replace(/"/g, '')}" alt="" style="width:64px;height:64px;object-fit:contain">` : B.iris();
+    $('#bPreview').innerHTML = `
+      <div style="background:${esc(d.sidebarColor)};color:#fff;padding:18px;display:flex;gap:12px;align-items:center">${mark}
+        <div><div style="font-weight:700">${esc(d.systemName || '')}</div><div style="font-size:12px;opacity:.7">${esc(d.clinicName || '')}</div></div></div>
+      <div style="padding:18px" class="stack">
+        <div style="font-weight:700;font-size:18px">${esc(d.clinicName || '')}</div>
+        <div class="small muted">${esc([d.phone, d.address].filter(Boolean).join(' • '))}</div>
+        <div class="row"><span class="btn" style="background:${esc(d.primaryColor)};border-color:${esc(d.primaryColor)};color:#fff">زر أساسي</span>
+          <span class="lens" style="background:radial-gradient(circle,#fff 0 54%,transparent 55%),conic-gradient(${esc(d.primaryColor)} 0 100%)">12</span></div>
+        <div class="small muted">مواعيد الكول سنتر: ${(d.slotStart && d.slotEnd) ? `${B.fmtSlot(d.slotStart)} إلى ${B.fmtSlot(d.slotEnd)} كل ${d.slotStep} دقيقة` : ''}</div>
+      </div>`;
+  }
+  $('#brandForm').addEventListener('input', (e) => {
+    if (e.target.id === 'bPrimary') $('#bPrimaryHex').value = e.target.value;
+    if (e.target.id === 'bSidebar') $('#bSidebarHex').value = e.target.value;
+    if (e.target.id === 'bPrimaryHex' && /^#[0-9a-f]{6}$/i.test(e.target.value)) $('#bPrimary').value = e.target.value;
+    if (e.target.id === 'bSidebarHex' && /^#[0-9a-f]{6}$/i.test(e.target.value)) $('#bSidebar').value = e.target.value;
+    renderBrandPreview();
+  });
+  $('#bPresets').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-preset]'); if (!b) return;
+    const [p, sb] = b.dataset.preset.split('|');
+    $('#bPrimary').value = $('#bPrimaryHex').value = p; $('#bSidebar').value = $('#bSidebarHex').value = sb;
+    renderBrandPreview();
+  });
+  $('#bLogoFile').addEventListener('change', async (e) => {
+    const f = e.target.files[0]; e.target.value = '';
+    if (!f) return;
+    try {
+      if (f.type === 'image/svg+xml') {
+        if (f.size > 200000) throw new Error('ملف SVG كبير جداً');
+        brandLogo = await new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = rej; r.readAsDataURL(f); });
+      } else {
+        brandLogo = await new Promise((res, rej) => {
+          const img = new Image();
+          img.onload = () => {
+            const k = Math.min(1, 320 / Math.max(img.width, img.height));
+            const c = document.createElement('canvas'); c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+            c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+            res(c.toDataURL('image/png'));
+          };
+          img.onerror = () => rej(new Error('تعذر قراءة الصورة'));
+          img.src = URL.createObjectURL(f);
+        });
+      }
+      renderBrandPreview();
+    } catch (err) { B.toast(err.message, 'error'); }
+  });
+  $('#bLogoClear').addEventListener('click', () => { brandLogo = ''; renderBrandPreview(); });
+  $('#bReset').addEventListener('click', async () => {
+    if (!(await B.confirm('استرجاع الإعدادات الافتراضية في النموذج؟ لن يتم الحفظ إلا بعد الضغط على "حفظ هوية المركز".', { okText: 'استرجاع' }))) return;
+    fillBrandForm(B.DEFAULTS);
+  });
+  $('#brandForm').addEventListener('submit', (e) => {
+    e.preventDefault();
+    B.run($('#bSave'), async () => {
+      const data = collectBrand();
+      const saved = await B.rpc('save_app_settings', { p_data: data });
+      localStorage.setItem('begol-settings', JSON.stringify(saved || data));
+      B.applySettings(saved || data);
+      B.$$('.sidebar .brand, .topbar').forEach((el) => {
+        const old = el.querySelector('.iris-mark, .brand-logo');
+        if (old) old.outerHTML = B.mark();
+      });
+      B.$$('.brand-name').forEach((el) => (el.textContent = C.systemName));
+      B.$$('.brand-sub').forEach((el) => (el.textContent = C.clinicName));
+    }, 'تم حفظ هوية المركز — ستظهر في كل الشاشات');
+  });
+
+  // ------------------------------------------------------------------
   B.$$('[data-reset]').forEach((b) => b.addEventListener('click', () => ({ srv: resetSrv, med: resetMed, user: resetUser, ins: resetIns })[b.dataset.reset]()));
   resetSrv(); resetUser();
   const initial = location.hash.slice(1);
-  switchTab(['services', 'meds', 'users', 'insurance', 'merge', 'audit'].includes(initial) ? initial : 'services');
+  const tabs = ['services', 'meds', 'users', 'insurance', 'merge', 'reports', 'audit'].concat(me.IsSuperAdmin ? ['brand'] : []);
+  if (me.IsSuperAdmin) { $('#tabBrand').hidden = false; initBrand(); }
+  switchTab(tabs.includes(initial) ? initial : 'services');
   await Promise.all([loadStats, loadServices, loadMeds, loadUsers, loadIns].map((f) => B.run(null, f)));
 })();

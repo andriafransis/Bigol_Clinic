@@ -54,6 +54,7 @@
             <div class="field"><label for="callDate">التاريخ<span class="req">*</span></label><input class="input" type="date" id="callDate"></div>
             <div class="field"><label for="callDept">القسم</label><select class="select" id="callDept"></select></div>
           </div>
+          <div class="field"><label for="callService">الخدمة</label><select class="select" id="callService"></select></div>
           <div class="field"><label for="callNotes">ملاحظات</label><input class="input" id="callNotes" placeholder="الشكوى، كشف أول مرة، متابعة…"></div>
           <div class="callout info" id="slotSummary">اختر الطبيب والتاريخ ثم اختر الميعاد من الجدول.</div>
         </div>
@@ -62,6 +63,19 @@
     </aside>
 
     <section class="stack">
+      <div class="panel">
+        <div class="panel-head">
+          <div class="row" style="gap:6px">
+            <button class="btn btn-sm" id="dayPrev" aria-label="اليوم السابق" data-i="arrow-left" style="transform:scaleX(-1)"></button>
+            <div class="panel-title" id="dayTitle" style="min-width:170px;justify-content:center"></div>
+            <button class="btn btn-sm" id="dayNext" aria-label="اليوم التالي" data-i="arrow-left"></button>
+            <button class="btn btn-sm btn-ghost" id="dayToday">اليوم</button>
+          </div>
+          <span class="small muted">اضغط على الطبيب لعرض مواعيده</span>
+        </div>
+        <div class="panel-body"><div class="tile-grid" id="docsOverview" style="grid-template-columns:repeat(auto-fill,minmax(190px,1fr))"></div></div>
+      </div>
+      <div class="callout warn" id="moveBanner" hidden></div>
       <div class="panel">
         <div class="panel-head">
           <div class="panel-title"><span data-i="clock"></span>المواعيد المتاحة</div>
@@ -73,7 +87,8 @@
         </div>
       </div>
       <div class="panel">
-        <div class="panel-head"><div class="panel-title"><span data-i="list"></span>حجوزات اليوم المختار</div></div>
+        <div class="panel-head"><div class="panel-title"><span data-i="list"></span>حجوزات اليوم المختار</div>
+          <div class="search" style="min-width:220px"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg><input class="input" id="apptFilter" placeholder="بحث بالاسم أو الموبايل"></div></div>
         <div class="panel-body flush"><div class="table-wrap"><table class="table cards" id="apptTable"><thead><tr><th>الميعاد</th><th>المريض</th><th>الموبايل</th><th>الطبيب</th><th>الحالة</th><th></th></tr></thead><tbody></tbody></table></div></div>
       </div>
     </section>

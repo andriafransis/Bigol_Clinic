@@ -77,7 +77,11 @@ body.booting .app, body.booting > main { visibility: hidden; }
 .splash .iris-mark .ring-2 { animation: iris-breathe 1.6s ease-in-out infinite; transform-origin: center; }
 @keyframes iris-breathe { 50% { transform: scale(.82); } }
 
-/* ---------- iris mark ---------- */
+/* ---------- brand logo / iris mark ---------- */
+.brand-logo { display: block; object-fit: contain; border-radius: 10px; background: #fff; padding: 3px; }
+.brand .brand-logo { width: 40px; height: 40px; }
+.topbar .brand-logo { width: 30px; height: 30px; }
+.tv-head .brand-logo { width: 46px; height: 46px; }
 .iris-mark { display: block; }
 .iris-mark .ring-1 { fill: none; stroke: currentColor; stroke-width: 2.4; opacity: .55; }
 .iris-mark .ring-2 { fill: none; stroke: currentColor; stroke-width: 6; }
@@ -373,7 +377,7 @@ dialog.modal[open] { animation: dlg-in .18s ease-out; display: flex; flex-direct
 .kanban-body { padding: 12px; display: flex; flex-direction: column; gap: 10px; }
 .drop-card { background: var(--panel); border: 1px solid var(--line); border-radius: var(--r-md); padding: 14px; display: flex; flex-direction: column; gap: 10px; }
 .drop-card.overdue { border-color: var(--amber); box-shadow: 0 0 0 3px var(--amber-50); }
-.progress { height: 8px; border-radius: 4px; background: var(--line-2); overflow: hidden; }
+.progress { display: block; width: 100%; height: 8px; border-radius: 4px; background: var(--line-2); overflow: hidden; }
 .progress > span { display: block; height: 100%; background: var(--amber); border-radius: 4px; transition: width .5s; }
 @media (max-width: 1000px) { .kanban { grid-template-columns: minmax(0, 1fr); } }
 
@@ -424,6 +428,7 @@ dialog.modal[open] { animation: dlg-in .18s ease-out; display: flex; flex-direct
 .login-card { width: 100%; max-width: 400px; }
 .login-card .brand { color: var(--ink); padding: 0 0 28px; }
 .login-card .brand .iris-mark { color: var(--iris); }
+[data-brand-mark] > * { width: 100%; height: 100%; }
 .login-card .brand-sub { color: var(--muted); }
 .login-card h2 { font-size: 26px; margin-bottom: 6px; }
 
@@ -442,6 +447,50 @@ dialog.modal[open] { animation: dlg-in .18s ease-out; display: flex; flex-direct
 .tv-row .lens.amber { background: radial-gradient(circle, var(--ink-2) 0 54%, transparent 55%), conic-gradient(var(--amber) 0 100%); }
 .tv-row .lens.green { background: radial-gradient(circle, var(--ink-2) 0 54%, transparent 55%), conic-gradient(#3BB27A 0 100%); }
 .tv .muted { color: #8FA6BA; }
+.tv-controls { opacity: .15; transition: opacity .3s; }
+.tv-head:hover .tv-controls, .tv-controls:focus-within { opacity: 1; }
+.tv-counter { display: flex; align-items: center; gap: 16px; padding: 10px 0; border-bottom: 1px solid var(--ink-3); font-size: 24px; }
+.tv-counter:last-child { border-bottom: 0; }
+.tv-counter .code { font-size: 40px; font-weight: 800; color: #5FD0D6; min-width: 130px; direction: ltr; text-align: center; }
+.tv-counter.fresh .code { animation: tv-pulse 1s ease-in-out 3; }
+@keyframes tv-pulse { 50% { color: #fff; transform: scale(1.08); } }
+
+/* ---------- kiosk (number machine) ---------- */
+.kiosk { min-height: 100vh; min-height: 100dvh; display: flex; flex-direction: column; background: var(--bg); user-select: none; -webkit-user-select: none; }
+.kiosk-head { display: flex; align-items: center; gap: 18px; padding: 22px 32px; background: var(--ink); color: #fff; }
+.kiosk-mark { width: 64px; height: 64px; display: block; color: #5FD0D6; flex: none; }
+.kiosk-clinic { font-size: clamp(22px, 3vw, 34px); font-weight: 700; }
+.kiosk-sub { color: #9FB4C6; font-size: clamp(15px, 1.6vw, 20px); }
+.kiosk-clock { margin-inline-start: auto; white-space: nowrap; font-size: clamp(24px, 3vw, 40px); font-weight: 700; }
+.kiosk-grid { flex: 1; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px; padding: 28px 32px; align-content: center; }
+.kiosk-btn {
+  border: 2px solid var(--line); background: var(--panel); border-radius: 26px; padding: 34px 20px; cursor: pointer;
+  display: flex; flex-direction: column; align-items: center; gap: 10px; color: var(--ink); min-height: 220px; justify-content: center;
+  box-shadow: var(--shadow-1); transition: transform .08s, border-color .15s; touch-action: manipulation;
+}
+.kiosk-btn:hover { border-color: var(--iris); }
+.kiosk-btn:active { transform: scale(.97); background: var(--iris-50); }
+.kiosk-btn:focus-visible { outline: none; box-shadow: var(--focus); }
+.kiosk-btn .k-ico { width: 76px; height: 76px; border-radius: 50%; display: grid; place-items: center; background: var(--iris-50); color: var(--iris-600); }
+.kiosk-btn .k-ico svg { width: 38px; height: 38px; }
+.kiosk-btn .k-title { font-size: clamp(22px, 2.4vw, 30px); font-weight: 700; }
+.kiosk-btn .k-sub { font-size: 16px; color: var(--muted); }
+.kiosk-btn[disabled] { opacity: .5; }
+@media (max-width: 1000px) { .kiosk-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 560px) { .kiosk-grid { grid-template-columns: minmax(0, 1fr); } .kiosk-btn { min-height: 150px; padding: 20px; } }
+.kiosk-done { position: fixed; inset: 0; background: rgba(11, 34, 57, .82); display: grid; place-items: center; z-index: 40; animation: dlg-in .2s ease-out; }
+.kiosk-card { background: var(--panel); border-radius: 32px; padding: 40px 60px; text-align: center; min-width: min(520px, 90vw); }
+.kiosk-card .k-label { font-size: 24px; color: var(--muted); }
+.kiosk-card .k-number { font-size: clamp(90px, 14vw, 160px); font-weight: 800; color: var(--iris-600); line-height: 1.1; direction: ltr; }
+.kiosk-card .k-kind { font-size: 24px; font-weight: 700; color: var(--ink); }
+.kiosk-card .k-ahead { font-size: 20px; color: var(--muted); margin-top: 6px; }
+.kiosk-card .k-hint { font-size: 18px; margin-top: 18px; color: var(--ink); }
+.kiosk-foot { display: flex; align-items: center; gap: 8px; padding: 10px 24px; color: var(--muted); font-size: 13px; }
+.kiosk-foot span { margin-inline-end: auto; }
+
+/* ---------- reception: current arrival ---------- */
+.now-serving { display: flex; align-items: center; gap: 14px; padding: 14px; border-radius: var(--r-md); background: var(--iris-50); border: 1px solid var(--iris-100); }
+.now-serving .ns-num { font-size: 34px; font-weight: 800; color: var(--iris-600); direction: ltr; line-height: 1; }
 
 /* ---------- print letterhead (used inside print iframe) ---------- */
 @media print {

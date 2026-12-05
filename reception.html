@@ -122,6 +122,7 @@
               </select></div>
             <div class="field"><label for="cmbDoctor">الطبيب المعالج</label><select class="select" id="cmbDoctor"></select></div>
           </div>
+          <div class="callout info" id="followupHint" hidden style="margin-top:14px"></div>
           <div class="grid g-3" style="margin-top:18px;align-items:end">
             <div class="field"><label for="txtPrice">الرسوم</label><input class="input price-input" id="txtPrice" type="number" min="0" step="any"></div>
             <div class="callout span-2" id="priceBreakdown"></div>
@@ -163,12 +164,35 @@
     </div>
 
     <!-- side column -->
-    <aside class="panel sticky-side">
-      <div class="panel-head">
-        <div class="panel-title" id="todayTitle"></div>
-        <button class="btn-icon" id="btnReloadToday" type="button" aria-label="تحديث" data-i="refresh"></button>
-      </div>
-      <div class="panel-body flush" style="max-height:70vh;overflow:auto"><ul class="list" id="todayList"></ul></div>
+    <aside class="stack sticky-side">
+      <section class="panel" id="arrivalPanel">
+        <div class="panel-head">
+          <div class="panel-title"><span data-i="ticket"></span>أرقام الحضور</div>
+          <select class="select" id="cmbCounter" aria-label="الشباك" style="width:auto;min-height:34px;padding-block:2px"></select>
+        </div>
+        <div class="panel-body stack" style="gap:12px">
+          <div id="nowServing"></div>
+          <div class="row">
+            <button class="btn btn-primary grow" type="button" id="btnCallNext">نداء الرقم التالي</button>
+            <button class="btn" type="button" id="btnTakeNumber" title="سحب رقم يدوي لمريض بدون ماكينة" data-i="plus">رقم يدوي</button>
+          </div>
+        </div>
+        <div class="panel-body flush" style="max-height:34vh;overflow:auto;border-top:1px solid var(--line-2)"><ul class="list" id="arrivalList"></ul></div>
+      </section>
+
+      <section class="panel">
+        <div class="panel-head">
+          <div class="seg" id="sideTabs">
+            <button class="active" data-side="today" data-i="ticket">تذاكر اليوم</button>
+            <button data-side="appts" data-i="calendar">مواعيد اليوم <span class="count" id="cntAppts">0</span></button>
+          </div>
+          <button class="btn-icon" id="btnReloadToday" type="button" aria-label="تحديث" data-i="refresh"></button>
+        </div>
+        <div class="panel-body flush" style="max-height:52vh;overflow:auto">
+          <ul class="list" id="todayList"></ul>
+          <ul class="list" id="apptList" hidden></ul>
+        </div>
+      </section>
     </aside>
   </div>
 

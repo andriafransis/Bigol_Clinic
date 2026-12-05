@@ -90,6 +90,14 @@
       <circle class="glint" cx="35.5" cy="28.5" r="2.6"/></svg>`;
   };
 
+  /** Center logo if the owner uploaded one, otherwise the iris mark. */
+  B.mark = function (cls) {
+    const c = window.BEGOL_CONFIG;
+    return c && c.logo
+      ? `<img class="brand-logo ${cls || ''}" src="${String(c.logo).replace(/"/g, '')}" alt="">`
+      : B.iris(cls);
+  };
+
   // ------------------------------------------------------------------
   // Small utilities
   // ------------------------------------------------------------------
@@ -164,6 +172,15 @@
     DilationReady:   { label: 'جاهز للكشف',      chip: 'chip-green', lens: 'green', step: 4 },
     Finished:        { label: 'تم',              chip: '',           lens: 'muted', step: 5 }
   };
+  /** Self-service number machine: visit kinds (prefix letter is set in the database). */
+  B.ARRIVAL_KINDS = {
+    new:      { label: 'كشف جديد',          prefix: 'A', chip: 'chip-iris' },
+    followup: { label: 'متابعة / استشارة',  prefix: 'F', chip: 'chip-ou' },
+    booking:  { label: 'حجز مسبق',          prefix: 'B', chip: 'chip-green' },
+    scans:    { label: 'فحوصات / ليزر',     prefix: 'S', chip: 'chip-amber' },
+    results:  { label: 'استلام نتيجة',      prefix: 'R', chip: '' }
+  };
+
   B.statusChip = function (s) {
     const st = B.STATUS[s] || { label: s || '—', chip: '' };
     return `<span class="chip ${st.chip}"><span class="dot"></span>${B.esc(st.label)}</span>`;
@@ -181,6 +198,67 @@
   B.db = window.supabase.createClient(C.supabaseUrl, C.supabaseKey, {
     auth: { persistSession: true, autoRefreshToken: true, storageKey: 'begol-auth' }
   });
+
+  // ------------------------------------------------------------------
+  // Center identity (white-label). Defaults live in config.js; the owner
+  // edits them from الإدارة ← هوية المركز (table AppSettings).
+  // ------------------------------------------------------------------
+  const BRAND_KEYS = ['clinicName', 'clinicNameEn', 'systemName', 'systemNameEn', 'developer', 'phone', 'address',
+    'ticketFooter', 'logo', 'primaryColor', 'sidebarColor', 'currency', 'slotStart', 'slotEnd', 'slotStep', 'counters',
+    'dilationMinutes', 'deptLabels'];
+  const DEFAULT_LABELS = Object.fromEntries(C.departments.map((d) => [d.id, d.label]));
+  B.DEFAULTS = Object.fromEntries(BRAND_KEYS.map((k) => [k, k === 'deptLabels' ? { ...DEFAULT_LABELS } : JSON.parse(JSON.stringify(C[k] ?? ''))]));
+
+  function hexMix(hex, target, amount) {
+    const h = String(hex || '').replace('#', '');
+    if (!/^[0-9a-f]{6}$/i.test(h)) return hex;
+    const t = target === 'white' ? 255 : 0;
+    const c = [0, 2, 4].map((i) => Math.round(parseInt(h.substr(i, 2), 16) * (1 - amount) + t * amount));
+    return '#' + c.map((x) => x.toString(16).padStart(2, '0')).join('');
+  }
+  function applyTheme() {
+    const r = document.documentElement.style;
+    if (C.primaryColor) {
+      r.setProperty('--iris', C.primaryColor);
+      r.setProperty('--iris-600', hexMix(C.primaryColor, 'black', 0.18));
+      r.setProperty('--iris-50', hexMix(C.primaryColor, 'white', 0.9));
+      r.setProperty('--iris-100', hexMix(C.primaryColor, 'white', 0.78));
+    }
+    if (C.sidebarColor) {
+      r.setProperty('--ink', C.sidebarColor);
+      r.setProperty('--ink-2', hexMix(C.sidebarColor, 'white', 0.07));
+      r.setProperty('--ink-3', hexMix(C.sidebarColor, 'white', 0.14));
+      const meta = document.querySelector('meta[name="theme-color"]');
+      if (meta) meta.setAttribute('content', C.sidebarColor);
+    }
+  }
+  B.fillBrand = function (root) {
+    B.$$('[data-brand]', root).forEach((el) => { el.textContent = C[el.dataset.brand] || ''; });
+    B.$$('[data-brand-mark]', root).forEach((el) => { el.innerHTML = B.mark(el.dataset.brandMark || ''); });
+    const t = document.title.split(' — ')[0];
+    if (t && !document.title.includes(C.systemName)) document.title = `${t} — ${C.systemName}`;
+  };
+  B.applySettings = function (data) {
+    if (!data || typeof data !== 'object') return;
+    BRAND_KEYS.forEach((k) => { if (k in data && data[k] !== null && k !== 'deptLabels') C[k] = data[k]; });
+    const labels = { ...DEFAULT_LABELS, ...(data.deptLabels || {}) };
+    C.departments.forEach((d) => { if (labels[d.id]) d.label = labels[d.id]; });
+    if (!Array.isArray(C.counters) || !C.counters.length) C.counters = B.DEFAULTS.counters;
+    C.appointmentSlots = window.BEGOL_SLOTS(C);
+    applyTheme();
+    if (document.readyState !== 'loading') B.fillBrand();
+  };
+  B.loadSettings = async function () {
+    try {
+      const { data, error } = await B.db.from('AppSettings').select('Data').eq('Id', 1).maybeSingle();
+      if (!error && data && data.Data) {
+        localStorage.setItem('begol-settings', JSON.stringify(data.Data));
+        B.applySettings(data.Data);
+      }
+    } catch (e) { /* offline or table not created yet → defaults / cache */ }
+  };
+  try { B.applySettings(JSON.parse(localStorage.getItem('begol-settings') || 'null')); } catch (e) { /* ignore */ }
+  document.addEventListener('DOMContentLoaded', () => B.fillBrand());
 
   B.errMsg = function (err) {
     if (!err) return 'حدث خطأ غير معروف';
@@ -291,6 +369,90 @@
     });
   };
 
+  /** Ask for one line of text. Resolves with the text, or null if cancelled. */
+  B.prompt = function (message, opts) {
+    opts = opts || {};
+    return new Promise((resolve) => {
+      const d = document.createElement('dialog');
+      d.className = 'modal narrow';
+      d.innerHTML = `
+        <form method="dialog">
+          <div class="modal-head"><div class="modal-title">${B.esc(opts.title || 'إدخال')}</div></div>
+          <div class="modal-body stack"><label class="label" for="bPromptIn" style="white-space:pre-line">${B.esc(message)}</label>
+            <input class="input" id="bPromptIn" value="${B.esc(opts.value || '')}" placeholder="${B.esc(opts.placeholder || '')}" required></div>
+          <div class="modal-foot"><button type="button" class="btn" data-v="0">إلغاء</button><button class="btn btn-primary" data-v="1">${B.esc(opts.okText || 'حفظ')}</button></div>
+        </form>`;
+      document.body.appendChild(d);
+      const input = d.querySelector('input');
+      const done = (v) => { d.close(); d.remove(); resolve(v); };
+      d.querySelector('[data-v="0"]').addEventListener('click', () => done(null));
+      d.querySelector('form').addEventListener('submit', (e) => { e.preventDefault(); const v = input.value.trim(); if (v) done(v); });
+      d.addEventListener('cancel', (e) => { e.preventDefault(); done(null); });
+      d.showModal();
+      input.focus();
+    });
+  };
+
+  // ------------------------------------------------------------------
+  // Patient attachments (Storage bucket "patient-files" + legacy FileData)
+  // ------------------------------------------------------------------
+  B.files = {
+    async list(patientId) {
+      return B.q(B.db.from('PatientAttachments')
+        .select('AttachmentID,SerialNo,Title,FileName,FileType,MimeType,StoragePath,CreatedBy,CreatedDate')
+        .eq('PatientID', patientId).order('CreatedDate', { ascending: false }));
+    },
+    async url(a) {
+      if (a.StoragePath) {
+        const { data, error } = await B.db.storage.from('patient-files').createSignedUrl(a.StoragePath, 300);
+        if (error) throw new Error(B.errMsg(error));
+        return data.signedUrl;
+      }
+      const row = await B.q(B.db.from('PatientAttachments').select('FileData,FileType').eq('AttachmentID', a.AttachmentID).single());
+      let s = String(row.FileData || '');
+      if (s.startsWith('\\x')) {
+        const hex = s.slice(2);
+        const bytes = new Uint8Array(hex.length / 2);
+        for (let i = 0; i < bytes.length; i++) bytes[i] = parseInt(hex.substr(i * 2, 2), 16);
+        if (new TextDecoder().decode(bytes.slice(0, 30)).startsWith('data:')) return new TextDecoder().decode(bytes);
+        return URL.createObjectURL(new Blob([bytes], { type: row.FileType || 'application/octet-stream' }));
+      }
+      if (s.startsWith('data:')) return s;
+      throw new Error('الملف فارغ أو غير متاح');
+    },
+    async open(a) {
+      const w = window.open('', '_blank');
+      try { const u = await B.files.url(a); if (w) w.location.href = u; else location.href = u; }
+      catch (e) { if (w) w.close(); B.toast(e.message || B.errMsg(e), 'error'); }
+    },
+    /** file: File or Blob. Images above 1.5MB are compressed. */
+    async upload(patientId, title, file, by) {
+      if (!title) throw new Error('اكتب وصف المرفق');
+      if (!file) throw new Error('اختر ملفاً أو التقط صورة');
+      if (file.size > 10 * 1024 * 1024) throw new Error('حجم الملف أكبر من 10 ميجا');
+      let blob = file, mime = file.type || 'application/octet-stream';
+      let ext = (file.name && file.name.includes('.') ? file.name.split('.').pop() : (mime.split('/')[1] || 'bin')).toLowerCase();
+      if (mime.startsWith('image/') && file.size > 1.5 * 1024 * 1024) {
+        blob = await B.dataUrlToBlob(await B.downscaleImage(file, 2200, 0.85)); mime = 'image/jpeg'; ext = 'jpg';
+      }
+      const path = `${patientId}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`;
+      const { error } = await B.db.storage.from('patient-files').upload(path, blob, { contentType: mime, upsert: false });
+      if (error) throw new Error(B.errMsg(error));
+      return B.q(B.db.from('PatientAttachments').insert({
+        PatientID: patientId, Title: title, FileName: title, FileType: mime, MimeType: mime,
+        StoragePath: path, FileSize: blob.size, CreatedBy: by || (B.user && B.user.FullName)
+      }).select('SerialNo').single());
+    },
+    card(a) {
+      const pdf = /pdf/i.test(a.MimeType || a.FileType || '');
+      return `<div class="panel" style="padding:10px 12px;display:flex;align-items:center;gap:12px">
+        <span class="avatar">${B.icon(pdf ? 'file' : 'image')}</span>
+        <div class="grow" style="min-width:0"><div class="strong">${B.esc(a.Title || a.FileName)}</div>
+          <div class="small muted"><span class="num">${B.esc(a.SerialNo || '')}</span> • ${B.esc(a.CreatedBy || '')} • ${B.fmtDate(a.CreatedDate)}</div></div>
+        <button class="btn btn-sm" type="button" data-view-file="${a.AttachmentID}">${B.icon('eye')}عرض</button></div>`;
+    }
+  };
+
   // ------------------------------------------------------------------
   // Printing (hidden iframe + clinic letterhead)
   // ------------------------------------------------------------------
@@ -299,7 +461,7 @@
     * { box-sizing: border-box; }
     body { font-family: "IBM Plex Sans Arabic", "Segoe UI", Tahoma, sans-serif; color: #13263A; margin: 0; font-size: 13.5px; line-height: 1.7; }
     .lh { display: flex; align-items: center; gap: 14px; border-bottom: 2px solid #0B2239; padding-bottom: 12px; margin-bottom: 16px; }
-    .lh svg { width: 46px; height: 46px; color: #0E7C86; }
+    .lh svg, .lh img { width: 46px; height: 46px; color: #0E7C86; object-fit: contain; }
     .lh .c-name { font-size: 20px; font-weight: 700; color: #0B2239; }
     .lh .c-sub { font-size: 12px; color: #5E6F80; }
     .lh .doc { margin-inline-start: auto; text-align: end; }
@@ -330,8 +492,9 @@
     body.ticket .t-foot { text-align: center; border-top: 1px dashed #000; margin-top: 8px; padding-top: 6px; font-size: 11px; }`;
 
   B.letterhead = function (titleAr, titleEn) {
-    return `<div class="lh">${B.iris()}
-      <div><div class="c-name">${B.esc(C.clinicName)}</div><div class="c-sub">${B.esc(C.clinicNameEn)}</div></div>
+    const contact = [C.phone, C.address].filter(Boolean).map(B.esc).join(' • ');
+    return `<div class="lh">${B.mark()}
+      <div><div class="c-name">${B.esc(C.clinicName)}</div><div class="c-sub">${B.esc(C.clinicNameEn)}${contact ? '<br>' + contact : ''}</div></div>
       <div class="doc"><div class="doc-ar">${B.esc(titleAr || '')}</div><div class="doc-en">${B.esc(titleEn || '')}</div></div></div>`;
   };
 
@@ -440,6 +603,7 @@
     { id: 'dilation',   href: 'dilation.html',   label: 'القطرات',        icon: 'droplet' },
     { id: 'callcenter', href: 'callcenter.html', label: 'الكول سنتر',     icon: 'phone' },
     { id: 'queue',      href: 'queue.html',      label: 'شاشة الانتظار',  icon: 'tv', open: true },
+    { id: 'kiosk',      href: 'kiosk.html',      label: 'ماكينة الأرقام', icon: 'ticket' },
     { id: 'admin',      href: 'admin.html',      label: 'الإدارة',        icon: 'shield' }
   ];
 
@@ -456,7 +620,7 @@
   B.homeFor = function (u) {
     const prev = B.user;
     B.user = u;
-    const order = u && u.IsAdmin ? ['admin', 'reception', 'doctor'] : ['doctor', 'reception', 'callcenter', 'dilation', 'queue'];
+    const order = u && u.IsAdmin ? ['admin', 'reception', 'doctor'] : ['doctor', 'reception', 'callcenter', 'dilation', 'kiosk', 'queue'];
     const id = order.find((s) => B.can(s)) || 'queue';
     B.user = prev;
     return (B.SCREENS.find((s) => s.id === id) || {}).href || 'queue.html';
@@ -482,7 +646,7 @@
     const allowed = B.SCREENS.filter((s) => B.can(s.id));
     const nav = allowed.map((s) =>
       `<a class="nav-link ${s.id === screen ? 'active' : ''}" href="${s.href}" ${s.id === screen ? 'aria-current="page"' : ''}>${B.icon(s.icon)}<span>${s.label}</span></a>`).join('');
-    const bottom = allowed.filter((s) => s.id !== 'queue').slice(0, 5).map((s) =>
+    const bottom = allowed.filter((s) => s.id !== 'queue' && s.id !== 'kiosk').slice(0, 5).map((s) =>
       `<a class="${s.id === screen ? 'active' : ''}" href="${s.href}">${B.icon(s.icon)}<span>${s.label}</span></a>`).join('');
     const current = B.SCREENS.find((s) => s.id === screen) || { label: opts.title || '' };
 
@@ -490,7 +654,7 @@
     app.className = 'app';
     app.innerHTML = `
       <aside class="sidebar" aria-label="القائمة الرئيسية">
-        <a class="brand" href="${B.homeFor(u)}">${B.iris()}
+        <a class="brand" href="${B.homeFor(u)}">${B.mark()}
           <span><span class="brand-name">${B.esc(C.systemName)}</span><br><span class="brand-sub">${B.esc(C.clinicName)}</span></span></a>
         <nav class="nav">${nav}</nav>
         <div class="sidebar-foot">
@@ -504,7 +668,7 @@
         </div>
       </aside>
       <div class="main">
-        <header class="topbar">${B.iris()}
+        <header class="topbar">${B.mark()}
           <div><div class="t-title">${B.esc(current.label)}</div><div class="t-sub">${B.esc(u.FullName)}</div></div>
           <button class="btn-icon" data-install hidden aria-label="تثبيت التطبيق">${B.icon('download')}</button>
           <button class="btn-icon" data-logout aria-label="تسجيل الخروج">${B.icon('logout')}</button>
@@ -521,7 +685,7 @@
 
   function roleLabel(r) {
     return ({ Admin: 'مدير النظام', Consultant: 'استشاري', Specialist: 'أخصائي', Resident: 'طبيب نائب',
-              Reception: 'الاستقبال', CallCenter: 'الكول سنتر', Dilation: 'التمريض' })[r] || r || 'موظف';
+              Reception: 'الاستقبال', CallCenter: 'الكول سنتر', Dilation: 'التمريض', Kiosk: 'جهاز الأرقام' })[r] || r || 'موظف';
   }
   B.roleLabel = roleLabel;
 
@@ -539,6 +703,7 @@
         location.replace('index.html?next=' + encodeURIComponent(location.pathname.split('/').pop() || ''));
         return new Promise(() => {});
       }
+      await Promise.race([B.loadSettings(), new Promise((r) => setTimeout(r, 2500))]);
       const me = await B.rpc('app_me');
       if (!me) {
         B.flash('حسابك غير مفعّل أو غير مرتبط بالنظام. تواصل مع مدير النظام.', 'error');
@@ -553,6 +718,7 @@
         return new Promise(() => {});
       }
       if (!opts.bare) renderShell(screen, opts);
+      B.fillBrand();
       B.db.auth.onAuthStateChange((evt) => { if (evt === 'SIGNED_OUT') location.replace('index.html'); });
       const f = sessionStorage.getItem('begol-flash');
       if (f) { sessionStorage.removeItem('begol-flash'); const j = JSON.parse(f); setTimeout(() => B.toast(j.msg, j.type), 300); }

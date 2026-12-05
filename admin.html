@@ -35,7 +35,9 @@
     <button data-tab="users" data-i="users">المستخدمون</button>
     <button data-tab="insurance" data-i="building">التأمين</button>
     <button data-tab="merge" data-i="merge">دمج الملفات</button>
-    <button data-tab="audit" data-i="activity">سجل العمليات</button>
+    <button data-tab="reports" data-i="activity">التقارير</button>
+    <button data-tab="audit" data-i="list">سجل العمليات</button>
+    <button data-tab="brand" data-i="building" id="tabBrand" hidden>هوية المركز</button>
   </div>
 
   <!-- Services -->
@@ -101,7 +103,7 @@
           <div class="field"><label for="uRole">الدور</label>
             <select class="select" id="uRole">
               <option value="Consultant">استشاري</option><option value="Specialist">أخصائي</option><option value="Resident">طبيب نائب</option>
-              <option value="Reception">استقبال</option><option value="CallCenter">كول سنتر</option><option value="Dilation">تمريض / قطرات</option><option value="Admin">مدير النظام</option>
+              <option value="Reception">استقبال</option><option value="CallCenter">كول سنتر</option><option value="Dilation">تمريض / قطرات</option><option value="Kiosk">جهاز سحب الأرقام</option><option value="Admin">مدير النظام</option>
             </select></div>
           <div class="field" id="scopeBox"><label for="uScope">طبيعة العمل</label>
             <select class="select" id="uScope"><option>كشوفات وفحوصات</option><option>كشوفات فقط</option><option>فحوصات فقط</option></select></div>
@@ -113,6 +115,7 @@
             <label class="check"><input type="checkbox" value="doctor">العيادة</label>
             <label class="check"><input type="checkbox" value="dilation">القطرات</label>
             <label class="check"><input type="checkbox" value="callcenter">الكول سنتر</label>
+            <label class="check"><input type="checkbox" value="kiosk">ماكينة الأرقام</label>
             <label class="check"><input type="checkbox" value="admin">الإدارة</label>
           </div></div>
         <label class="check"><input type="checkbox" id="uActive" checked>الحساب مفعّل</label>
@@ -164,12 +167,103 @@
     </div>
   </section>
 
+  <!-- Reports -->
+  <section data-pane="reports" hidden class="stack">
+    <div class="panel">
+      <div class="panel-body row" style="align-items:flex-end">
+        <div class="field"><label for="rFrom">من</label><input class="input" type="date" id="rFrom"></div>
+        <div class="field"><label for="rTo">إلى</label><input class="input" type="date" id="rTo"></div>
+        <div class="seg" id="rQuick">
+          <button type="button" data-range="today" class="active">اليوم</button><button type="button" data-range="week">آخر 7 أيام</button><button type="button" data-range="month">هذا الشهر</button>
+        </div>
+        <button class="btn btn-primary" id="btnReport" data-i="refresh">عرض التقرير</button>
+        <button class="btn" id="btnReportPrint" data-i="printer">طباعة</button>
+      </div>
+    </div>
+    <div class="stats" id="rStats"></div>
+    <div class="grid g-2" style="align-items:start">
+      <div class="panel"><div class="panel-head"><div class="panel-title"><span data-i="building"></span>حسب القسم</div></div>
+        <div class="panel-body flush"><div class="table-wrap"><table class="table cards" id="rByDept"><thead><tr><th>القسم</th><th>تذاكر</th><th>الرسوم</th><th>نصيب المرضى</th></tr></thead><tbody></tbody></table></div></div></div>
+      <div class="panel"><div class="panel-head"><div class="panel-title"><span data-i="stethoscope"></span>حسب الطبيب</div></div>
+        <div class="panel-body flush"><div class="table-wrap"><table class="table cards" id="rByDoc"><thead><tr><th>الطبيب</th><th>تذاكر</th><th>كشوفات محفوظة</th><th>الرسوم</th></tr></thead><tbody></tbody></table></div></div></div>
+      <div class="panel"><div class="panel-head"><div class="panel-title"><span data-i="receipt"></span>أكثر الخدمات</div></div>
+        <div class="panel-body flush"><div class="table-wrap"><table class="table cards" id="rBySrv"><thead><tr><th>الخدمة</th><th>العدد</th><th>الرسوم</th></tr></thead><tbody></tbody></table></div></div></div>
+      <div class="panel"><div class="panel-head"><div class="panel-title"><span data-i="building"></span>نقدي وتأمين</div></div>
+        <div class="panel-body flush"><div class="table-wrap"><table class="table cards" id="rByPay"><thead><tr><th>طريقة الدفع / الجهة</th><th>فواتير</th><th>الإجمالي</th><th>على الجهة</th></tr></thead><tbody></tbody></table></div></div></div>
+    </div>
+  </section>
+
   <!-- Audit -->
   <section data-pane="audit" hidden>
     <div class="panel">
       <div class="panel-head"><div class="panel-title"><span data-i="activity"></span>آخر 200 عملية</div><button class="btn btn-sm" id="btnAudit" data-i="refresh">تحديث</button></div>
       <div class="panel-body flush"><div class="table-wrap"><table class="table cards" id="auditTable"><thead><tr><th>الوقت</th><th>المستخدم</th><th>العملية</th><th>التفاصيل</th><th>الملف</th></tr></thead><tbody></tbody></table></div></div>
     </div>
+  </section>
+
+  <!-- Center identity (owner only) -->
+  <section data-pane="brand" class="split wide-side" hidden>
+    <form class="stack" id="brandForm" autocomplete="off">
+      <div class="callout info">هذه الإعدادات تظهر لمالك النظام فقط. أي تغيير هنا يظهر فوراً في كل الشاشات والمطبوعات وشاشة الدخول، ويصلح لبيع النظام لأي مركز آخر.</div>
+      <div class="panel">
+        <div class="panel-head"><div class="panel-title"><span data-i="building"></span>بيانات المركز</div></div>
+        <div class="panel-body grid g-2">
+          <div class="field"><label for="bClinic">اسم المركز<span class="req">*</span></label><input class="input" id="bClinic" required></div>
+          <div class="field"><label for="bClinicEn">الاسم بالإنجليزي</label><input class="input ltr" id="bClinicEn"></div>
+          <div class="field"><label for="bSystem">اسم النظام<span class="req">*</span></label><input class="input" id="bSystem" required></div>
+          <div class="field"><label for="bSystemEn">اسم النظام بالإنجليزي</label><input class="input ltr" id="bSystemEn"></div>
+          <div class="field"><label for="bPhone">التليفون (يظهر في المطبوعات والتذكرة)</label><input class="input ltr" id="bPhone"></div>
+          <div class="field"><label for="bAddress">العنوان</label><input class="input" id="bAddress"></div>
+          <div class="field"><label for="bFooter">رسالة أسفل التذكرة</label><input class="input" id="bFooter"></div>
+          <div class="field"><label for="bDev">سطر حقوق التطوير</label><input class="input" id="bDev"></div>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-head"><div class="panel-title"><span data-i="image"></span>الشعار والألوان</div></div>
+        <div class="panel-body stack">
+          <div class="row">
+            <span id="bLogoPreview" style="width:64px;height:64px;display:block;color:var(--iris)"></span>
+            <label class="btn" for="bLogoFile" data-i="upload">رفع شعار</label>
+            <input type="file" id="bLogoFile" accept="image/png,image/jpeg,image/webp,image/svg+xml" class="sr-only">
+            <button type="button" class="btn btn-ghost" id="bLogoClear" data-i="x">استخدام الرمز الافتراضي</button>
+          </div>
+          <div class="grid g-2">
+            <div class="field"><label for="bPrimary">اللون الأساسي (الأزرار والتمييز)</label>
+              <div class="row" style="flex-wrap:nowrap"><input type="color" id="bPrimary" style="width:52px;height:42px;border:0;background:none;padding:0"><input class="input ltr" id="bPrimaryHex" maxlength="7"></div></div>
+            <div class="field"><label for="bSidebar">لون القائمة الجانبية وشاشة الانتظار</label>
+              <div class="row" style="flex-wrap:nowrap"><input type="color" id="bSidebar" style="width:52px;height:42px;border:0;background:none;padding:0"><input class="input ltr" id="bSidebarHex" maxlength="7"></div></div>
+          </div>
+          <div class="row" id="bPresets" style="gap:8px"></div>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-head"><div class="panel-title"><span data-i="calendar"></span>الأقسام والمواعيد</div></div>
+        <div class="panel-body stack">
+          <div class="grid g-4" id="bDepts"></div>
+          <div class="grid g-4">
+            <div class="field"><label for="bSlotStart">بداية المواعيد</label><input class="input" type="time" id="bSlotStart"></div>
+            <div class="field"><label for="bSlotEnd">نهاية المواعيد</label><input class="input" type="time" id="bSlotEnd"></div>
+            <div class="field"><label for="bSlotStep">مدة الميعاد (دقيقة)</label><input class="input" type="number" min="5" step="5" id="bSlotStep"></div>
+            <div class="field"><label for="bCurrency">العملة</label><input class="input" id="bCurrency"></div>
+          </div>
+          <div class="grid g-3">
+            <div class="field"><label for="bCounters">شبابيك الاستقبال (مفصولة بفاصلة)</label><input class="input" id="bCounters" placeholder="شباك 1، شباك 2"></div>
+            <div class="field"><label for="bDilDefault">مدة التوسيع الافتراضية (د)</label><input class="input" type="number" min="1" id="bDilDefault"></div>
+            <div class="field"><label for="bDilCyclo">مدة Cyclopentolate (د)</label><input class="input" type="number" min="1" id="bDilCyclo"></div>
+          </div>
+        </div>
+      </div>
+      <div class="row end">
+        <button type="button" class="btn btn-ghost" id="bReset" data-i="undo">استرجاع الإعدادات الافتراضية</button>
+        <button type="submit" class="btn btn-primary btn-lg" id="bSave" data-i="save">حفظ هوية المركز</button>
+      </div>
+    </form>
+    <aside class="sticky-side">
+      <div class="label" style="margin-bottom:8px">معاينة</div>
+      <div id="bPreview" class="panel" style="overflow:hidden"></div>
+    </aside>
   </section>
 
   <datalist id="srvPresets"></datalist>

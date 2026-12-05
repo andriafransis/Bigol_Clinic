@@ -10,20 +10,27 @@ window.BEGOL_CONFIG = {
   supabaseUrl: 'https://ksykkuviuvmxrcxpkeur.supabase.co',
   supabaseKey: 'sb_publishable_8t_jecPepR1WfrPzbXCCKg_rIeQd2fg',
 
+  // ---- Defaults only. The system owner changes all of these from
+  // ---- الإدارة ← هوية المركز (saved in the AppSettings table).
   clinicName: 'مركز حبشي التخصصي للعيون',
   clinicNameEn: 'Habashy Eye Center',
   systemName: 'بيجول',
   systemNameEn: 'Begol Eye System',
   developer: 'آندي (Andy)',
+  phone: '',
+  address: '',
+  ticketFooter: 'مع تمنياتنا بالشفاء العاجل',
+  logo: '',                 // data:image/… (empty = iris mark)
+  primaryColor: '#0E7C86',  // buttons, highlights
+  sidebarColor: '#0B2239',  // side menu, TV screen
   timeZone: 'Africa/Cairo',
   currency: 'ج.م',
 
-  // Call-center booking slots: every 20 minutes from 4:00 PM to 10:00 PM
-  appointmentSlots: (() => {
-    const out = [];
-    for (let h = 16; h < 22; h++) for (let m = 0; m < 60; m += 20) out.push(`${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`);
-    return out;
-  })(),
+  // Call-center booking slots
+  slotStart: '16:00',
+  slotEnd: '22:00',
+  slotStep: 20,
+  counters: ['شباك 1', 'شباك 2', 'شباك 3'],
 
   // Default dilation time (minutes) by drop; anything containing the key matches
   dilationMinutes: { cyclo: 45, default: 15 },
@@ -35,3 +42,15 @@ window.BEGOL_CONFIG = {
     { id: 'وحدة العمليات', label: 'العمليات الجراحية',    icon: 'scalpel' }
   ]
 };
+
+/** Booking slots derived from slotStart / slotEnd / slotStep. */
+window.BEGOL_SLOTS = function (c) {
+  const toMin = (t) => { const [h, m] = String(t).split(':').map(Number); return h * 60 + (m || 0); };
+  const out = [];
+  const step = Math.max(5, Number(c.slotStep) || 20);
+  for (let t = toMin(c.slotStart || '16:00'); t < toMin(c.slotEnd || '22:00'); t += step) {
+    out.push(`${String(Math.floor(t / 60)).padStart(2, '0')}:${String(t % 60).padStart(2, '0')}`);
+  }
+  return out;
+};
+window.BEGOL_CONFIG.appointmentSlots = window.BEGOL_SLOTS(window.BEGOL_CONFIG);

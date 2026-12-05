@@ -6,10 +6,9 @@
   const $ = B.$, esc = B.esc;
 
   const PATIENT_LIST_COLS = 'PatientID,FullName,Mobile1,NationalID,Age,Gender,CreatedDate';
-  const state = { patient: null, mode: 'idle', services: [], doctors: [], insurers: [], photo: null, camStream: null, camShot: null };
+  const state = { patient: null, mode: 'idle', services: [], doctors: [], insurers: [], photo: null, camStream: null, camShot: null, arrival: null, appt: null, arrivals: [], appts: [] };
 
   $('#todayLabel').textContent = `ملفات المرضى وقطع التذاكر • ${B.fmtDate(new Date())}`;
-  $('#todayTitle').innerHTML = `${B.icon('ticket')}تذاكر اليوم`;
 
   // ------------------------------------------------------------------
   // Reference data
@@ -155,7 +154,7 @@
     B.$$('[data-pane]').forEach((p) => (p.hidden = p.dataset.pane !== tab));
     if (tab === 'files') loadFiles();
     if (tab === 'history') loadHistory();
-    if (tab === 'ticket') calcPrice();
+    if (tab === 'ticket') { calcPrice(); B.run(null, checkFollowup); }
     if (tab !== 'files') stopCamera();
   }
 
@@ -219,6 +218,7 @@
       B.toast(`تم حفظ ملف المريض برقم ${row.PatientID}`, 'success');
       await openPatient(row.PatientID);
       switchTab('ticket');
+      prefillTicketFromAppt(state.appt);
     });
   }
 
@@ -311,6 +311,33 @@
     renderBreakdown();
   }
 
+  // Follow-up window: if the patient had a "كشف جديد" for the same service within
+  // the service's FollowupDays, switch to "استشارة" automatically.
+  let followSeq = 0;
+  async function checkFollowup() {
+    const hint = $('#followupHint');
+    hint.hidden = true;
+    const p = state.patient;
+    const s = state.services.find((x) => String(x.ServiceID) === $('#cmbService').value);
+    if (!p || !s || $('#cmbDept').value !== 'عيادة الكشف') return;
+    const seq = ++followSeq;
+    const rows = await B.q(B.db.from('PatientQueue').select('VisitDate,ServiceType,VisitType')
+      .eq('PatientID', p.PatientID).eq('ServiceType', s.ServiceName).eq('VisitType', 'كشف جديد')
+      .order('VisitDate', { ascending: false }).limit(1));
+    if (seq !== followSeq || !rows.length) return;
+    const days = Math.round((new Date(B.today()) - new Date(rows[0].VisitDate)) / 864e5);
+    const limit = Number(s.FollowupDays || 14);
+    if (days <= limit) {
+      if ($('#cmbVisitType').value === 'كشف جديد') { $('#cmbVisitType').value = 'استشارة'; calcPrice(); }
+      hint.className = 'callout info';
+      hint.innerHTML = `${B.icon('info')} آخر كشف جديد لنفس الخدمة كان من <b class="num">${days}</b> يوم (${B.fmtDate(rows[0].VisitDate)}) — الاستشارة سارية لمدة ${limit} يوم، فتم اختيار "استشارة".`;
+    } else {
+      hint.className = 'callout';
+      hint.innerHTML = `${B.icon('clock')} آخر كشف لنفس الخدمة من <b class="num">${days}</b> يوم، ومدة الاستشارة (${limit} يوم) انتهت.`;
+    }
+    hint.hidden = false;
+  }
+
   function patientShareRatio() {
     const p = state.patient;
     if (!p || p.InsuranceType !== 'تأمين') return 1;
@@ -339,11 +366,19 @@
     const price = Number($('#txtPrice').value || 0);
     const doctor = $('#cmbDoctor').value;
 
-    const res = await B.run(btn, () => B.rpc('issue_queue_ticket', {
+    const args = {
       p_patient_id: p.PatientID, p_department: dept, p_service: s.ServiceName, p_visit_type: visitType,
       p_eye_side: eye, p_doctor_name: doctor, p_price: price
-    }));
+    };
+    if (state.arrival) args.p_arrival_id = state.arrival.ArrivalID;
+    const res = await B.run(btn, () => B.rpc('issue_queue_ticket', args));
     if (!res) return;
+    if (state.appt) {
+      await B.run(null, () => B.q(B.db.from('Appointments').update({ Status: 'Arrived', PatientID: p.PatientID }).eq('AppointmentID', state.appt.AppointmentID)));
+      state.appt = null;
+      loadAppts();
+    }
+    if (state.arrival) { state.arrival = null; loadArrivals(); }
     B.toast(`تم قطع التذكرة رقم ${res.QueueNumber}`, 'success');
     printTicket({ ...res, dept, service: s.ServiceName, eye, doctor, price, visitType });
     loadToday();
@@ -365,7 +400,7 @@
       ${t.PaymentMethod === 'تأمين' ? row('يدفع المريض', B.money(t.PatientShare)) : ''}
       ${row('رقم الإيصال', t.InvoiceID)}
       ${row('الموظف', me.FullName)}
-      <div class="t-foot">مع تمنياتنا بالشفاء العاجل<br>${esc(C.systemName)} — ${esc(C.systemNameEn)}</div>`,
+      <div class="t-foot">${esc(C.ticketFooter || '')}${C.phone ? '<br>' + esc(C.phone) : ''}</div>`,
     { ticket: true, title: 'تذكرة ' + t.QueueNumber });
   }
 
@@ -506,6 +541,160 @@
   }
 
   // ------------------------------------------------------------------
+  // Arrival numbers (kiosk) — call next, no-show, recall
+  // ------------------------------------------------------------------
+  const KINDS = B.ARRIVAL_KINDS;
+  const counterKey = 'begol-counter';
+  $('#cmbCounter').innerHTML = (C.counters || ['شباك 1']).map((c) => `<option>${esc(c)}</option>`).join('');
+  if (localStorage.getItem(counterKey)) $('#cmbCounter').value = localStorage.getItem(counterKey);
+  $('#cmbCounter').addEventListener('change', () => { localStorage.setItem(counterKey, $('#cmbCounter').value); renderArrivals(); });
+  const code = (a) => `${a.Prefix}-${a.Number}`;
+
+  async function loadArrivals() {
+    try {
+      state.arrivals = await B.q(B.db.from('ArrivalTickets').select('*').eq('VisitDate', B.today())
+        .in('Status', ['Waiting', 'Called']).order('ArrivalID'));
+    } catch (e) {
+      // migration 002 not applied yet → hide the panel quietly
+      $('#arrivalPanel').hidden = true;
+      return;
+    }
+    const mine = state.arrivals.filter((a) => a.Status === 'Called' && a.Counter === $('#cmbCounter').value && a.CalledBy === me.FullName)
+      .sort((a, b) => new Date(b.CalledAt) - new Date(a.CalledAt))[0];
+    state.arrival = mine || (state.arrival && state.arrivals.find((a) => a.ArrivalID === state.arrival.ArrivalID)) || null;
+    renderArrivals();
+  }
+
+  function renderArrivals() {
+    const a = state.arrival;
+    $('#nowServing').innerHTML = a ? `
+      <div class="now-serving">
+        <div class="ns-num num">${esc(code(a))}</div>
+        <div class="grow"><div class="strong">${esc((KINDS[a.VisitKind] || {}).label || '')}</div><div class="small muted">${esc(a.Counter || '')} • نودي ${B.fmtTime(a.CalledAt)}</div></div>
+      </div>
+      <div class="row" style="gap:6px;margin-top:8px">
+        <button class="btn btn-sm" data-arr="recall">${B.icon('refresh')}إعادة النداء</button>
+        <button class="btn btn-sm" data-arr="served">${B.icon('check')}انتهى بدون تذكرة</button>
+        <button class="btn btn-sm btn-danger" data-arr="noshow">${B.icon('x')}لم يحضر</button>
+      </div>`
+      : `<div class="callout small">${B.icon('info')} لا يوجد رقم معك الآن. اضغط "نداء الرقم التالي" ليظهر على شاشة الانتظار.</div>`;
+    const waiting = state.arrivals.filter((x) => x.Status === 'Waiting');
+    const others = state.arrivals.filter((x) => x.Status === 'Called' && (!a || x.ArrivalID !== a.ArrivalID));
+    $('#btnCallNext').innerHTML = `${B.icon('tv')}نداء الرقم التالي${waiting.length ? ` <span class="count" style="background:rgba(255,255,255,.25);border-radius:999px;padding:0 8px">${waiting.length}</span>` : ''}`;
+    $('#arrivalList').innerHTML = waiting.length || others.length
+      ? waiting.map((x) => `<li><button class="list-item" data-call="${x.ArrivalID}">
+          <span class="lens" style="--size:46px;font-size:14px">${esc(code(x))}</span>
+          <span class="grow"><span class="li-title">${esc((KINDS[x.VisitKind] || {}).label || x.VisitKind)}</span><span class="li-sub">منذ ${B.minutesSince(x.CreatedAt)} دقيقة</span></span>
+          <span class="chip ${(KINDS[x.VisitKind] || {}).chip || ''}">انتظار</span></button></li>`).join('') +
+        others.map((x) => `<li><div class="list-item" style="cursor:default;opacity:.65">
+          <span class="lens muted" style="--size:46px;font-size:14px">${esc(code(x))}</span>
+          <span class="grow"><span class="li-title">${esc(x.Counter || '')}</span><span class="li-sub">${esc(x.CalledBy || '')}</span></span></div></li>`).join('')
+      : `<li class="empty" style="padding:18px">${B.icon('ticket')}<div class="e-title">لا توجد أرقام في الانتظار</div></li>`;
+  }
+
+  async function callArrival(fn) {
+    const r = await fn();
+    if (!r) { B.toast('لا توجد أرقام في الانتظار', 'info'); return; }
+    state.arrival = r;
+    await loadArrivals();
+    B.toast(`تم نداء الرقم ${code(r)} إلى ${r.Counter}`, 'success');
+    if (r.VisitKind === 'booking') switchSide('appts');
+    $('#txtQuickSearch').focus();
+  }
+
+  $('#btnCallNext').addEventListener('click', (e) => B.run(e.currentTarget, () =>
+    callArrival(() => B.rpc('call_next_arrival', { p_counter: $('#cmbCounter').value }))));
+
+  $('#arrivalList').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-call]');
+    if (!b) return;
+    B.run(b, () => callArrival(async () => {
+      const rows = await B.q(B.db.from('ArrivalTickets').update({
+        Status: 'Called', Counter: $('#cmbCounter').value, CalledAt: new Date().toISOString(), CalledBy: me.FullName
+      }).eq('ArrivalID', +b.dataset.call).eq('Status', 'Waiting').select());
+      return rows[0] || null;
+    }));
+  });
+
+  $('#nowServing').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-arr]');
+    if (!b || !state.arrival) return;
+    const id = state.arrival.ArrivalID;
+    const patch = b.dataset.arr === 'recall' ? { CalledAt: new Date().toISOString() }
+      : b.dataset.arr === 'served' ? { Status: 'Served', ServedAt: new Date().toISOString(), PatientID: state.patient ? state.patient.PatientID : null }
+      : { Status: 'NoShow' };
+    B.run(b, async () => {
+      await B.q(B.db.from('ArrivalTickets').update(patch).eq('ArrivalID', id));
+      if (b.dataset.arr !== 'recall') state.arrival = null;
+      await loadArrivals();
+    }, b.dataset.arr === 'recall' ? 'تم إعادة النداء على الشاشة' : null);
+  });
+
+  $('#btnTakeNumber').addEventListener('click', (e) => B.run(e.currentTarget, async () => {
+    const t = await B.rpc('take_arrival_ticket', { p_kind: 'new' });
+    B.print(`<div class="t-head"><div style="font-weight:800;font-size:15px">${esc(C.clinicName)}</div><div>${B.fmtDateTime(new Date())}</div></div>
+      <div class="t-num"><div>رقم الدور</div><div>${esc(code(t))}</div></div>
+      <div class="t-foot">انتظر ظهور رقمك على الشاشة<br>${esc(C.ticketFooter || '')}</div>`, { ticket: true, title: code(t) });
+    B.toast(`تم سحب الرقم ${code(t)}`, 'success');
+    loadArrivals();
+  }));
+
+  // ------------------------------------------------------------------
+  // Today's call-center appointments → check-in
+  // ------------------------------------------------------------------
+  function switchSide(tab) {
+    B.$$('#sideTabs button').forEach((x) => x.classList.toggle('active', x.dataset.side === tab));
+    $('#todayList').hidden = tab !== 'today';
+    $('#apptList').hidden = tab !== 'appts';
+  }
+  $('#sideTabs').addEventListener('click', (e) => { const b = e.target.closest('[data-side]'); if (b) switchSide(b.dataset.side); });
+
+  async function loadAppts() {
+    const rows = await B.q(B.db.from('Appointments')
+      .select('AppointmentID,PatientID,PatientName,Mobile,DoctorName,Department,TimeSlot,Status,Notes')
+      .eq('AppointmentDay', B.today()).neq('Status', 'Cancelled').order('TimeSlot'));
+    state.appts = rows;
+    const pending = rows.filter((a) => !['Arrived', 'Completed'].includes(a.Status));
+    $('#cntAppts').textContent = pending.length;
+    $('#apptList').innerHTML = rows.length ? rows.map((a) => {
+      const done = ['Arrived', 'Completed'].includes(a.Status);
+      return `<li><div class="list-item" style="cursor:default">
+        <span class="chip ${done ? '' : 'chip-iris'} num" style="min-width:70px;justify-content:center">${B.fmtSlot(a.TimeSlot || '00:00')}</span>
+        <span class="grow"><span class="li-title">${esc(a.PatientName || 'ملف #' + a.PatientID)}</span>
+          <span class="li-sub">${a.DoctorName ? 'د. ' + esc(a.DoctorName) : ''}${a.Mobile ? ' • <span class="num">' + esc(a.Mobile) + '</span>' : ''}</span></span>
+        ${done ? '<span class="chip chip-green">حضر</span>' : `<button class="btn btn-sm btn-primary" data-checkin="${a.AppointmentID}">${B.icon('check')}حضر</button>`}
+      </div></li>`;
+    }).join('') : `<li class="empty" style="padding:18px">${B.icon('calendar')}<div class="e-title">لا توجد مواعيد محجوزة اليوم</div></li>`;
+  }
+
+  $('#apptList').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-checkin]');
+    if (!b) return;
+    const a = state.appts.find((x) => String(x.AppointmentID) === b.dataset.checkin);
+    if (!a) return;
+    B.run(b, async () => {
+      state.appt = a;
+      if (a.PatientID) {
+        await openPatient(a.PatientID);
+        switchTab('ticket');
+        prefillTicketFromAppt(a);
+      } else {
+        newPatient();
+        const parts = String(a.PatientName || '').trim().split(/\s+/);
+        $('#ar1').value = parts[0] || ''; $('#ar2').value = parts[1] || ''; $('#ar3').value = parts[2] || ''; $('#ar4').value = parts.slice(3).join(' ');
+        $('#mobile').value = a.Mobile || '';
+        B.toast('أكمل بيانات المريض واحفظ الملف، ثم اقطع التذكرة', 'info');
+      }
+    });
+  });
+
+  function prefillTicketFromAppt(a) {
+    if (!a) return;
+    if (a.Department && C.departments.some((d) => d.id === a.Department)) { $('#cmbDept').value = a.Department; onDeptChange(); }
+    if (a.DoctorName && [...$('#cmbDoctor').options].some((o) => o.value === a.DoctorName)) $('#cmbDoctor').value = a.DoctorName;
+  }
+
+  // ------------------------------------------------------------------
   // Events
   // ------------------------------------------------------------------
   $('#btnNewPatient').addEventListener('click', newPatient);
@@ -517,7 +706,7 @@
     if (b) { B.modal('searchModal').close(); openPatient(b.dataset.pick); $('#txtQuickSearch').value = ''; }
   });
   $('#todayList').addEventListener('click', (e) => { const b = e.target.closest('[data-open]'); if (b) B.run(null, () => openPatient(b.dataset.open)); });
-  $('#btnReloadToday').addEventListener('click', () => B.run(null, loadToday));
+  $('#btnReloadToday').addEventListener('click', () => B.run(null, () => Promise.all([loadToday(), loadAppts()])));
   $('#tabs').addEventListener('click', (e) => { const b = e.target.closest('button[data-tab]'); if (b && !b.disabled) switchTab(b.dataset.tab); });
 
   $('#formActions').addEventListener('click', async (e) => {
@@ -529,7 +718,7 @@
     else if (act === 'edit') { setMode('edit'); $('#ar1').focus(); }
     else if (act === 'toTicket') switchTab('ticket');
     else if (act === 'cancel') { if (state.patient) { fillForm(state.patient); setMode('view'); } else { fillForm(null); setMode('idle'); } }
-    else if (act === 'close') { state.patient = null; fillForm(null); setMode('idle'); }
+    else if (act === 'close') { state.patient = null; state.appt = null; fillForm(null); setMode('idle'); }
   });
 
   $('#insuranceType').addEventListener('change', toggleInsurance);
@@ -557,7 +746,8 @@
   });
   $('#photoClear').addEventListener('click', () => { state.photo = null; renderPhoto(); });
 
-  $('#cmbDept').addEventListener('change', onDeptChange);
+  $('#cmbDept').addEventListener('change', () => { onDeptChange(); B.run(null, checkFollowup); });
+  $('#cmbService').addEventListener('change', () => B.run(null, checkFollowup));
   ['cmbService', 'cmbVisitType', 'cmbEye'].forEach((id) => $('#' + id).addEventListener('change', calcPrice));
   $('#txtPrice').addEventListener('input', renderBreakdown);
   $('#btnIssueTicket').addEventListener('click', (e) => issueTicket(e.currentTarget));
@@ -587,5 +777,9 @@
   setMode('idle');
   await B.run(null, loadRefs);
   B.run(null, loadToday);
+  B.run(null, loadAppts);
+  loadArrivals();
   B.live('PatientQueue', () => loadToday().catch(() => {}), 30000);
+  B.live('ArrivalTickets', () => loadArrivals(), 15000);
+  B.live('Appointments', () => loadAppts().catch(() => {}), 60000);
 })();

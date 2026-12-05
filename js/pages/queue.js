@@ -6,7 +6,7 @@
   const $ = B.$, esc = B.esc;
   let lastCalledId = null, soundOn = false;
 
-  $('#tvIris').innerHTML = B.iris();
+  $('#tvIris').innerHTML = B.mark();
   $('#tvClinic').textContent = C.clinicName;
   $('#btnBack').href = B.homeFor(me);
 
@@ -26,6 +26,26 @@
       .eq('VisitDate', B.today()).neq('Status', 'Finished').order('QueueNumber'));
     await B.attachPatients(rows, 'PatientID,FullName');
     render(rows);
+    loadCounters();
+  }
+
+  // Reception counters: numbers from the number machine called to a window
+  let lastArrivalCall = null;
+  async function loadCounters() {
+    let rows;
+    try {
+      rows = await B.q(B.db.from('ArrivalTickets').select('ArrivalID,Prefix,Number,Counter,CalledAt,Status')
+        .eq('VisitDate', B.today()).eq('Status', 'Called').order('CalledAt', { ascending: false }).limit(4));
+    } catch (e) { return; }
+    const box = $('#tvCounters');
+    box.hidden = !rows.length;
+    if (!rows.length) return;
+    const fresh = rows[0];
+    const freshKey = fresh.ArrivalID + '|' + fresh.CalledAt;
+    box.innerHTML = `<div class="row between" style="margin-bottom:4px"><div style="font-size:20px;font-weight:700">الاستقبال</div><span class="muted" style="font-size:16px">توجه للشباك</span></div>` +
+      rows.map((r, i) => `<div class="tv-counter ${i === 0 && freshKey !== lastArrivalCall ? 'fresh' : ''}"><span class="code">${esc(r.Prefix)}-${r.Number}</span><span class="grow">${esc(r.Counter || '')}</span></div>`).join('');
+    if (lastArrivalCall !== null && freshKey !== lastArrivalCall) speak(`رقم ${fresh.Prefix} ${fresh.Number}، ${fresh.Counter || 'الاستقبال'}`);
+    lastArrivalCall = freshKey;
   }
 
   function render(rows) {
@@ -58,7 +78,8 @@
       </div>`).join('') : `<div class="tv-card" style="font-size:22px">لا يوجد مرضى في الانتظار حالياً</div>`;
   }
 
-  function announce(r) {
+  function announce(r) { speak(`رقم ${r.QueueNumber}، ${r.Department}${r.DoctorName ? '، دكتور ' + r.DoctorName : ''}`); }
+  function speak(text) {
     if (!soundOn) return;
     try {
       const ctx = new (window.AudioContext || window.webkitAudioContext)();
@@ -71,7 +92,7 @@
         o.start(ctx.currentTime + i * 0.35); o.stop(ctx.currentTime + i * 0.35 + 0.32);
       });
       if ('speechSynthesis' in window) {
-        const u = new SpeechSynthesisUtterance(`رقم ${r.QueueNumber}، ${r.Department}`);
+        const u = new SpeechSynthesisUtterance(text);
         u.lang = 'ar-EG'; u.rate = 0.9;
         setTimeout(() => speechSynthesis.speak(u), 800);
       }
@@ -89,4 +110,5 @@
 
   await B.run(null, load);
   B.live('PatientQueue', () => load().catch(() => {}), 10000);
+  B.live('ArrivalTickets', () => loadCounters(), 10000);
 })();

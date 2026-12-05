@@ -2,6 +2,7 @@
   'use strict';
   if (!window.B || !B.db) return;
 
+  B.loadSettings();
   const form = B.$('#loginForm');
   const alertBox = B.$('#alertBox');
   const btn = B.$('#btnSubmit');

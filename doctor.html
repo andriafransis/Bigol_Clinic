@@ -57,6 +57,7 @@
           <button class="btn btn-sm hide-desktop" type="button" id="btnBackToQueue" data-i="arrow-left">الطابور</button>
           <button class="btn btn-sm btn-dark" type="button" id="btnCall" data-i="tv">نداء المريض</button>
           <button class="btn btn-sm" type="button" id="btnHistory" data-i="clock">السجل الطبي</button>
+          <button class="btn btn-sm" type="button" id="btnFiles" data-i="paperclip">المرفقات <span class="count" id="cntFiles" hidden></span></button>
           <button class="btn btn-sm" type="button" id="btnPrintGlasses" data-i="glasses">كارت النظارة</button>
           <button class="btn btn-sm" type="button" id="btnPrintRx" data-i="pill">الروشتة</button>
           <button class="btn btn-sm" type="button" data-ref="scans" data-i="scan">طلب فحوصات</button>
@@ -65,6 +66,10 @@
           <button class="btn btn-sm" type="button" data-ref="surgery" data-i="scalpel">قرار عملية</button>
         </div>
       </div>
+
+      <div class="callout info" id="apptNote" hidden></div>
+      <div class="callout warn" id="editBanner" hidden></div>
+      <div class="callout" id="draftBanner" hidden></div>
 
       <div id="examForms" class="stack" hidden>
         <!-- Clinic -->
@@ -95,7 +100,11 @@
           </div>
 
           <div class="panel">
-            <div class="panel-head"><div class="panel-title"><span data-i="eye"></span>الفحص والتشخيص</div></div>
+            <div class="panel-head"><div class="panel-title"><span data-i="eye"></span>الفحص والتشخيص</div>
+              <div class="row" style="gap:6px">
+                <select class="select" id="cmbExamTpl" aria-label="قوالب الكشف" style="width:auto;min-height:34px;padding-block:2px"></select>
+                <button class="btn btn-sm btn-ghost" type="button" id="btnSaveExamTpl" data-i="save">حفظ كقالب</button>
+              </div></div>
             <div class="panel-body grid g-3">
               <div class="field"><label for="txtComplaint">الشكوى</label><textarea class="textarea" id="txtComplaint" placeholder="الأعراض ومدتها"></textarea></div>
               <div class="field"><label for="txtFindings">الفحص (Slit lamp / Fundus)</label><textarea class="textarea" id="txtFindings" placeholder="القرنية، العدسة، الحجرة الأمامية، قاع العين"></textarea></div>
@@ -104,7 +113,8 @@
           </div>
 
           <div class="panel">
-            <div class="panel-head"><div class="panel-title"><span data-i="glasses"></span>مقاسات النظارة والقياسات</div></div>
+            <div class="panel-head"><div class="panel-title"><span data-i="glasses"></span>مقاسات النظارة والقياسات</div>
+              <button class="btn btn-sm btn-ghost" type="button" id="btnCopyRef" data-i="refresh">نسخ من آخر زيارة</button></div>
             <div class="panel-body">
               <div class="grid ref-grid" id="refractionGrid">
                 <div class="eye-card od"><div class="eye-title"><span class="chip chip-od">OD</span>العين اليمنى</div><div class="grid g-3 keep" id="odGrid"></div></div>
@@ -119,7 +129,12 @@
           </div>
 
           <div class="panel">
-            <div class="panel-head"><div class="panel-title"><span data-i="pill"></span>الروشتة</div><span class="chip" id="medsCount">0 دواء</span></div>
+            <div class="panel-head"><div class="panel-title"><span data-i="pill"></span>الروشتة <span class="chip" id="medsCount">0 دواء</span></div>
+              <div class="row" style="gap:6px">
+                <select class="select" id="cmbRxTpl" aria-label="روشتات جاهزة" style="width:auto;min-height:34px;padding-block:2px"></select>
+                <button class="btn btn-sm btn-ghost" type="button" id="btnCopyRx" data-i="refresh">آخر روشتة</button>
+                <button class="btn btn-sm btn-ghost" type="button" id="btnSaveRxTpl" data-i="save">حفظ كقالب</button>
+              </div></div>
             <div class="panel-body">
               <form id="medForm" class="grid g-4" style="align-items:end" autocomplete="off">
                 <div class="field span-2"><label for="medName">الدواء</label><input class="input" id="medName" list="medsList" placeholder="اكتب أو اختر من القائمة"></div>
@@ -140,7 +155,7 @@
           <div class="panel-head"><div class="panel-title"><span data-i="scan"></span>تقرير الفحص</div><button class="btn btn-sm" type="button" id="btnPrintScan" data-i="printer">طباعة التقرير</button></div>
           <div class="panel-body stack">
             <div class="grid g-3">
-              <div class="field span-2"><label for="scanType">الفحص</label><input class="input" id="scanType" list="scansList" placeholder="OCT Macula"></div>
+              <div class="field span-2"><label for="scanType">الفحص</label><input class="input" id="scanType" list="svcScans" placeholder="OCT Macula"></div>
               <div class="field"><label for="scanEye">العين</label><select class="select" id="scanEye"><option>العينين (OU)</option><option>العين اليمنى (OD)</option><option>العين اليسرى (OS)</option></select></div>
             </div>
             <div class="field"><label for="scanReport">النتائج والانطباع (Findings &amp; Impression)</label><textarea class="textarea" id="scanReport" rows="8"></textarea></div>
@@ -152,7 +167,7 @@
           <div class="panel-head"><div class="panel-title"><span data-i="zap"></span>جلسة الليزر</div><button class="btn btn-sm" type="button" id="btnPrintLaser" data-i="printer">طباعة التقرير</button></div>
           <div class="panel-body stack">
             <div class="grid g-3">
-              <div class="field span-2"><label for="laserType">نوع الجلسة</label><input class="input" id="laserType" list="lasersList" value="YAG Laser Capsulotomy"></div>
+              <div class="field span-2"><label for="laserType">نوع الجلسة</label><input class="input" id="laserType" list="svcLaser"></div>
               <div class="field"><label for="laserEye">العين</label><select class="select" id="laserEye"><option>العين اليمنى (OD)</option><option>العين اليسرى (OS)</option><option>العينين (OU)</option></select></div>
             </div>
             <div class="grid g-4 keep">
@@ -175,7 +190,7 @@
           </div>
           <div class="panel-body stack">
             <div class="grid g-3">
-              <div class="field span-3"><label for="surgProc">العملية</label><input class="input" id="surgProc" list="surgeriesList"></div>
+              <div class="field span-3"><label for="surgProc">العملية</label><input class="input" id="surgProc" list="svcSurg"></div>
               <div class="field"><label for="surgEye">العين</label><select class="select" id="surgEye"><option>العين اليمنى (OD)</option><option>العين اليسرى (OS)</option><option>العينين (OU)</option></select></div>
               <div class="field span-2"><label for="surgAnes">التخدير</label><select class="select" id="surgAnes"><option>موضعي قطرات (Topical)</option><option>موضعي حقن (Peribulbar Block)</option><option>تخدير كلي (General Anesthesia)</option></select></div>
             </div>
@@ -221,7 +236,23 @@
     <div class="modal-body" id="historyBody"></div>
   </dialog>
 
+  <!-- attachments -->
+  <dialog class="modal wide" id="filesModal">
+    <div class="modal-head"><div class="modal-title" id="filesTitle">المرفقات</div><button class="btn-icon" data-close aria-label="إغلاق" data-i="x"></button></div>
+    <div class="modal-body">
+      <div class="grid g-2" style="align-items:start">
+        <div class="stack">
+          <div class="field"><label for="dFileTitle">وصف المرفق</label><input class="input" id="dFileTitle" placeholder="صورة قاع العين، تقرير OCT…"></div>
+          <div class="field"><label for="dFile">الملف أو صورة من الكاميرا</label><input class="input" type="file" id="dFile" accept="image/*,application/pdf"></div>
+          <button class="btn btn-primary" type="button" id="btnDocUpload" data-i="upload">رفع المرفق</button>
+        </div>
+        <div class="stack" id="docFilesList" style="gap:8px"></div>
+      </div>
+    </div>
+  </dialog>
+
   <datalist id="medsList"></datalist>
+  <datalist id="svcScans"></datalist><datalist id="svcLaser"></datalist><datalist id="svcSurg"></datalist>
   <datalist id="dosesList">
     <option value="نقطة 4 مرات يومياً"><option value="نقطة 3 مرات يومياً"><option value="نقطة مرتين يومياً"><option value="نقطة مرة قبل النوم"><option value="نقطة كل ساعتين"><option value="مرهم قبل النوم"><option value="قرص مرتين يومياً بعد الأكل">
   </datalist>

@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>سحب رقم — بيجول</title>
+  <meta name="theme-color" content="#0B2239">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="assets/icons/favicon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="assets/icons/icon-192.png">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap">
+  <link rel="stylesheet" href="css/app.css">
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js" defer></script>
+  <script src="js/config.js" defer></script>
+  <script src="js/core.js" defer></script>
+  <script src="js/pages/kiosk.js" defer></script>
+</head>
+<body>
+<main class="page kiosk" style="max-width:none;padding:0">
+  <header class="kiosk-head">
+    <span data-brand-mark class="kiosk-mark"></span>
+    <div>
+      <div class="kiosk-clinic" data-brand="clinicName"></div>
+      <div class="kiosk-sub">أهلاً بك. اختر نوع زيارتك لسحب رقم الدور</div>
+    </div>
+    <div class="kiosk-clock num" id="kClock"></div>
+  </header>
+
+  <section class="kiosk-grid" id="kButtons">
+    <button class="kiosk-btn" data-kind="new"><span class="k-ico" data-i="stethoscope"></span><span class="k-title">كشف جديد</span><span class="k-sub">أول مرة أو كشف جديد</span></button>
+    <button class="kiosk-btn" data-kind="followup"><span class="k-ico" data-i="refresh"></span><span class="k-title">متابعة / استشارة</span><span class="k-sub">إعادة كشف خلال مدة الاستشارة</span></button>
+    <button class="kiosk-btn" data-kind="booking"><span class="k-ico" data-i="calendar"></span><span class="k-title">عندي حجز</span><span class="k-sub">حجزت بالتليفون مع طبيب</span></button>
+    <button class="kiosk-btn" data-kind="scans"><span class="k-ico" data-i="scan"></span><span class="k-title">فحوصات / ليزر</span><span class="k-sub">أشعة أو جلسة ليزر بتحويل</span></button>
+    <button class="kiosk-btn" data-kind="results"><span class="k-ico" data-i="file"></span><span class="k-title">استلام نتيجة</span><span class="k-sub">تقرير أو نتيجة فحص</span></button>
+  </section>
+
+  <div class="kiosk-done" id="kDone" hidden>
+    <div class="kiosk-card">
+      <div class="k-label">رقمك</div>
+      <div class="k-number num" id="kNumber"></div>
+      <div class="k-kind" id="kKind"></div>
+      <div class="k-ahead" id="kAhead"></div>
+      <div class="k-hint">خذ التذكرة المطبوعة، وانتظر ظهور رقمك على الشاشة</div>
+    </div>
+  </div>
+
+  <footer class="kiosk-foot">
+    <span id="kStatus"></span>
+    <button class="btn btn-sm btn-ghost" id="kFull" data-i="maximize">ملء الشاشة</button>
+    <a class="btn btn-sm btn-ghost" id="kExit" href="#" data-i="logout">خروج</a>
+  </footer>
+</main>
+</body>
+</html>

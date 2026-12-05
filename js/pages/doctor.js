@@ -28,7 +28,7 @@
   // Department tabs
   // ------------------------------------------------------------------
   $('#deptTabs').innerHTML = C.departments.map((d) =>
-    `<button type="button" data-dept="${esc(d.id)}" class="${d.id === state.dept ? 'active' : ''}">${B.icon(d.icon)}${esc(d.label)}</button>`).join('');
+    `<button type="button" data-dept="${esc(d.id)}" class="${d.id === state.dept ? 'active' : ''}">${B.icon(d.icon)}${esc(d.label)} <span class="count" data-dept-count="${esc(d.id)}">0</span></button>`).join('');
   $('#deptTabs').addEventListener('click', (e) => {
     const b = e.target.closest('[data-dept]');
     if (!b) return;
@@ -54,10 +54,15 @@
   async function loadQueue() {
     const rows = await B.q(B.db.from('PatientQueue')
       .select('QueueID,QueueNumber,PatientID,Department,DoctorName,ServiceType,VisitType,EyeSide,Status,DilationType,DilationEye,ArrivedTime,DilationReadyAt,CalledAt')
-      .eq('VisitDate', B.today()).eq('Department', state.dept).order('QueueNumber'));
+      .eq('VisitDate', B.today()).order('QueueNumber'));
     await B.attachPatients(rows);
     const f = $('#cmbDocFilter').value;
-    const visible = rows.filter((r) => !f || !r.DoctorName || r.DoctorName === f);
+    const mineAll = rows.filter((r) => !f || !r.DoctorName || r.DoctorName === f);
+    C.departments.forEach((d) => {
+      const el = document.querySelector(`[data-dept-count="${CSS.escape(d.id)}"]`);
+      if (el) el.textContent = mineAll.filter((r) => r.Department === d.id && r.Status !== 'Finished').length;
+    });
+    const visible = mineAll.filter((r) => r.Department === state.dept);
     state.rows = visible.filter((r) => r.Status !== 'Finished');
     state.finished = visible.filter((r) => r.Status === 'Finished').reverse();
     $('#cntWaiting').textContent = state.rows.length;
@@ -118,7 +123,10 @@
     return state.meds.length > 0 || ids.some((id) => $('#' + id).value.trim());
   }
   function confirmLeave() {
-    return !dirty() || window.confirm('لم يتم حفظ الكشف الحالي. هل تريد ترك المريض بدون حفظ؟');
+    if (!dirty()) return true;
+    const ok = window.confirm('لم يتم حفظ الكشف الحالي. هل تريد ترك المريض بدون حفظ؟\n(سيتم حذف المسودة)');
+    if (ok) clearDraft();
+    return ok;
   }
   window.addEventListener('beforeunload', (e) => { if (dirty()) { e.preventDefault(); e.returnValue = ''; } });
 
@@ -126,17 +134,25 @@
     // fetch full patient row for banner details
     const full = await B.q(B.db.from('Patients').select('PatientID,FullName,Mobile1,NationalID,Age,Gender,PhotoData,InsuranceType,InsuranceCompany,Notes').eq('PatientID', patient.PatientID).maybeSingle());
     state.sel = { patient: full || patient, queue: queue || null };
+    state.editVisit = null;
     clearForm();
+    prefillFromTicket(queue);
     renderBanner();
     $('#docToolbar').hidden = false;
     $('#examForms').hidden = false;
+    $('#editBanner').hidden = true;
     showDeptForm();
+    restoreDraft();
+    B.run(null, loadApptNote);
+    B.run(null, countFiles);
     renderQueue();
     if (isMobile()) $('#examArea').scrollIntoView({ behavior: 'smooth', block: 'start' });
   }
 
   function clearSelection() {
     state.sel = null;
+    state.editVisit = null;
+    ['apptNote', 'editBanner', 'draftBanner'].forEach((id) => ($('#' + id).hidden = true));
     clearForm();
     renderBanner();
     $('#docToolbar').hidden = true;
@@ -178,26 +194,60 @@
   }
 
   function showDeptForm() {
-    const dept = state.sel && state.sel.queue ? state.sel.queue.Department : state.dept;
+    const dept = currentDept();
     B.$$('#examForms [data-dept]').forEach((el) => (el.hidden = el.dataset.dept !== dept));
     $('#btnSave').innerHTML = B.icon('check') + (dept === 'وحدة العمليات' ? 'إنهاء العملية وحفظ التقرير' : 'حفظ الكشف وإنهاء الزيارة');
   }
-  const currentDept = () => (state.sel && state.sel.queue ? state.sel.queue.Department : state.dept);
+  function currentDept() {
+    if (state.editVisit && state.editVisit.Department) return state.editVisit.Department;
+    return state.sel && state.sel.queue ? state.sel.queue.Department : state.dept;
+  }
 
   function clearForm() {
+    state.suspendDraft = true;
     B.$$('#examForms textarea').forEach((t) => (t.value = ''));
     B.$$('#odGrid input, #osGrid input').forEach((i) => (i.value = ''));
     $('#ipd').value = '';
-    $('#scanType').value = ''; $('#surgProc').value = '';
+    $('#scanType').value = ''; $('#surgProc').value = ''; $('#laserType').value = '';
     ['laserEnergy', 'laserSpot', 'laserShots', 'laserIop', 'iolModel', 'iolPower', 'iolSerial'].forEach((id) => ($('#' + id).value = ''));
     state.meds = [];
     renderMeds();
     stopTimer(true);
+    state.suspendDraft = false;
   }
 
   // ------------------------------------------------------------------
   // Medications
   // ------------------------------------------------------------------
+  // Procedure suggestions: the center's own services (admin) first, then the clinical lists
+  async function loadServiceLists() {
+    const svc = await B.q(B.db.from('ClinicServices').select('Category,ServiceName').eq('IsActive', true).order('ServiceName'));
+    const L = window.BEGOL_LISTS || {};
+    const fill = (id, cat, extra) => {
+      const own = svc.filter((x) => x.Category === cat).map((x) => x.ServiceName);
+      const all = [...new Set([...own, ...(extra || [])])];
+      $('#' + id).innerHTML = all.map((v) => `<option value="${esc(v)}">`).join('');
+    };
+    fill('svcScans', 'وحدة الفحوصات', L.scansList);
+    fill('svcLaser', 'وحدة الليزر', L.lasersList);
+    fill('svcSurg', 'وحدة العمليات', L.surgeriesList);
+  }
+
+  // Bring the ticket's service and eye into the procedure form
+  function pickEye(selectId, eyeText) {
+    const t = String(eyeText || '').toUpperCase();
+    const key = t.includes('OU') || /العينين|كلتا/.test(eyeText || '') ? 'OU' : t.includes('OD') || /اليمنى/.test(eyeText || '') ? 'OD' : t.includes('OS') || /اليسرى/.test(eyeText || '') ? 'OS' : null;
+    if (!key) return;
+    const opt = [...$('#' + selectId).options].find((o) => o.value.includes(key));
+    if (opt) $('#' + selectId).value = opt.value;
+  }
+  function prefillFromTicket(q) {
+    if (!q) return;
+    if (q.Department === 'وحدة الفحوصات') { $('#scanType').value = q.ServiceType || ''; pickEye('scanEye', q.EyeSide); }
+    if (q.Department === 'وحدة الليزر') { $('#laserType').value = q.ServiceType || ''; pickEye('laserEye', q.EyeSide); }
+    if (q.Department === 'وحدة العمليات') { $('#surgProc').value = q.ServiceType || ''; pickEye('surgEye', q.EyeSide); }
+  }
+
   let medCatalog = [];
   async function loadMedCatalog() {
     medCatalog = await B.q(B.db.from('Medications').select('TradeName,DefaultDose,Instructions,Category').eq('IsActive', true).order('TradeName'));
@@ -217,6 +267,7 @@
     $('#medName').focus();
   });
   function renderMeds() {
+    saveDraft();
     $('#medsCount').textContent = `${state.meds.length} دواء`;
     $('#medsTable tbody').innerHTML = state.meds.length ? state.meds.map((m, i) => `<tr>
       <td data-label="#">${i + 1}</td><td data-label="الدواء"><b>${esc(m.name)}</b>${m.inst ? `<div class="small muted">${esc(m.inst)}</div>` : ''}</td>
@@ -248,6 +299,7 @@
     if (!q) { clearSelection(); return; }
     if (!(await B.confirm('إنهاء زيارة هذا المريض وإخفاؤه من الطابور بدون حفظ كشف؟', { danger: true, okText: 'إنهاء بدون حفظ' }))) return;
     await B.run(null, () => B.q(B.db.from('PatientQueue').update({ Status: 'Finished' }).eq('QueueID', q.QueueID)), 'تم إنهاء الزيارة');
+    clearDraft();
     clearSelection(); loadQueue();
   });
 
@@ -281,7 +333,18 @@
       if (!$('#surgProc').value.trim()) throw new Error('اكتب اسم العملية.');
       Object.assign(payload, { ProcedureName: $('#surgProc').value.trim(), ProcedureEye: $('#surgEye').value, Anesthesia: $('#surgAnes').value, Findings: $('#surgNotes').value.trim(), Diagnosis: 'عملية: ' + $('#surgProc').value.trim(), DurationMinutes: state.elapsed ? Math.max(1, Math.round(state.elapsed / 60)) : null, ProcedureData: iolData() });
     }
+    if (state.editVisit) {
+      const patch = { ...payload };
+      delete patch.PatientID; delete patch.QueueID; delete patch.Department;
+      const rows = await B.q(B.db.from('Visits').update(patch).eq('VisitID', state.editVisit.VisitID).select('VisitID'));
+      if (!rows.length) throw new Error('لا يمكن تعديل هذا الكشف (التعديل متاح لكشوفاتك في نفس اليوم فقط)');
+      clearDraft();
+      endEdit();
+      B.toast('تم حفظ التعديل على الكشف', 'success');
+      return;
+    }
     await B.rpc('save_visit', { p: payload });
+    clearDraft();
     stopTimer(true);
     state.meds = [];
     B.toast('تم حفظ الكشف وإنهاء الزيارة', 'success');
@@ -412,7 +475,7 @@
     $('#historyTitle').textContent = `السجل الطبي — ${p.FullName}`;
     $('#historyBody').innerHTML = '<div class="skeleton"></div>';
     B.modal('historyModal').open();
-    const [visits, orders] = await Promise.all([
+    const [visits, orders] = state.historyRows = await Promise.all([
       B.q(B.db.from('Visits').select('*').eq('PatientID', p.PatientID).order('CreatedAt', { ascending: false }).limit(50)),
       B.q(B.db.from('MedicalOrders').select('*').eq('PatientID', p.PatientID).order('CreatedAt', { ascending: false }).limit(50))
     ]);
@@ -424,7 +487,9 @@
     $('#historyBody').innerHTML = `
       <div class="section-label">الزيارات (${visits.length})</div>
       ${visits.length ? visits.map((v) => `<div class="panel" style="padding:12px 14px;margin-bottom:10px">
-        <div class="row between"><b>${B.fmtDate(v.VisitDate)} — ${esc(v.Department || '')}</b><span class="small muted">${esc(v.DoctorName || '')}</span></div>
+        <div class="row between"><b>${B.fmtDate(v.VisitDate)} — ${esc(v.Department || '')}</b>
+          <span class="row" style="gap:6px"><span class="small muted">${esc(v.DoctorName || '')}${v.UpdatedAt ? ' • معدّل' : ''}</span>
+          ${v.VisitDate === B.today() && (v.CreatedByUserID === me.UserID || me.IsAdmin) ? `<button class="btn btn-sm" data-edit-visit="${v.VisitID}">${B.icon('edit')}تعديل</button>` : ''}</span></div>
         ${v.Diagnosis ? `<div><b>التشخيص:</b> ${esc(v.Diagnosis)}</div>` : ''}
         ${v.Complaint ? `<div class="small muted">الشكوى: ${esc(v.Complaint)}</div>` : ''}
         ${v.Findings ? `<div class="small" style="white-space:pre-wrap">${esc(v.Findings)}</div>` : ''}
@@ -438,6 +503,242 @@
           <td data-label="المطلوب"><span class="ltr">${esc(o.TitleEn || o.ReferredDoctor || '')}</span></td><td data-label="الطبيب">${esc(o.CreatedBy || '')}</td></tr>`).join('')}
         </tbody></table></div>` : '<p class="muted">لا توجد طلبات.</p>'}`;
   }));
+
+  // ------------------------------------------------------------------
+  // Edit a saved visit (own visits of today)
+  // ------------------------------------------------------------------
+  $('#historyBody').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-edit-visit]');
+    if (!b) return;
+    const v = (state.historyRows && state.historyRows[0] || []).find((x) => String(x.VisitID) === b.dataset.editVisit);
+    if (!v) return;
+    if (dirty() && !window.confirm('سيتم استبدال البيانات المكتوبة حالياً ببيانات الكشف المحفوظ. متابعة؟')) return;
+    B.modal('historyModal').close();
+    loadVisitIntoForm(v);
+  });
+
+  function loadVisitIntoForm(v) {
+    clearForm();
+    state.editVisit = v;
+    showDeptForm();
+    const set = (id, val) => { if (val != null) $('#' + id).value = val; };
+    const pickSel = (id, val) => { if (val && [...$('#' + id).options].some((o) => o.value === val)) $('#' + id).value = val; };
+    if (v.Department === 'عيادة الكشف' || !v.Department) {
+      set('txtComplaint', v.Complaint); set('txtFindings', v.Findings); set('txtDiagnosis', v.Diagnosis);
+      const r = v.Refraction || {};
+      ['od', 'os'].forEach((eye) => REF.forEach((k) => set(`${eye}_${k}`, (r[eye] || {})[k] || '')));
+      set('ipd', r.ipd || ''); pickSel('lensType', r.lens);
+      state.meds = Array.isArray(v.Prescription) ? v.Prescription.map((m) => ({ ...m })) : [];
+      renderMeds();
+    } else if (v.Department === 'وحدة الفحوصات') {
+      set('scanType', v.ProcedureName); pickSel('scanEye', v.ProcedureEye); set('scanReport', v.Findings);
+    } else if (v.Department === 'وحدة الليزر') {
+      set('laserType', v.ProcedureName); pickSel('laserEye', v.ProcedureEye); set('laserNotes', v.Findings);
+      const d = v.ProcedureData || {};
+      set('laserEnergy', d.energy); set('laserSpot', d.spot); set('laserShots', d.shots); set('laserIop', d.postIOP);
+    } else {
+      set('surgProc', v.ProcedureName); pickSel('surgEye', v.ProcedureEye); pickSel('surgAnes', v.Anesthesia); set('surgNotes', v.Findings);
+      const d = v.ProcedureData || {};
+      set('iolModel', d.iolModel); set('iolPower', d.iolPower); set('iolSerial', d.iolSerial);
+    }
+    $('#editBanner').hidden = false;
+    $('#editBanner').innerHTML = `<div class="row between"><span>${B.icon('edit')} أنت تعدّل كشف يوم <b>${B.fmtDate(v.VisitDate)}</b> (${esc(v.Department || '')}). اضغط "حفظ التعديل" بعد الانتهاء.</span>
+      <button class="btn btn-sm" type="button" data-end-edit>${B.icon('x')}إلغاء التعديل</button></div>`;
+    $('#btnSave').innerHTML = B.icon('save') + 'حفظ التعديل';
+    $('#editBanner').scrollIntoView({ behavior: 'smooth', block: 'center' });
+  }
+  function endEdit() {
+    state.editVisit = null;
+    $('#editBanner').hidden = true;
+    clearForm();
+    prefillFromTicket(state.sel && state.sel.queue);
+    showDeptForm();
+  }
+  $('#editBanner').addEventListener('click', (e) => { if (e.target.closest('[data-end-edit]')) endEdit(); });
+
+  // ------------------------------------------------------------------
+  // Auto-saved draft (survives a closed tab / dead battery)
+  // ------------------------------------------------------------------
+  const SKIP_DRAFT = new Set(['medName', 'medEye', 'medDur', 'medDose', 'medInst', 'cmbExamTpl', 'cmbRxTpl']);
+  const draftKey = () => state.sel ? `begol-draft-${state.sel.patient.PatientID}-${state.sel.queue ? state.sel.queue.QueueID : 'x'}` : null;
+  const saveDraftNow = () => {
+    const key = draftKey();
+    if (!key || state.suspendDraft || state.editVisit) return;
+    const fields = {};
+    B.$$('#examForms input[id], #examForms textarea[id], #examForms select[id]').forEach((el) => {
+      if (!SKIP_DRAFT.has(el.id) && el.value) fields[el.id] = el.value;
+    });
+    if (!Object.keys(fields).length && !state.meds.length) { localStorage.removeItem(key); return; }
+    localStorage.setItem(key, JSON.stringify({ t: Date.now(), fields, meds: state.meds }));
+  };
+  const saveDraftSoon = B.debounce(saveDraftNow, 500);
+  function saveDraft() { if (!state.suspendDraft) saveDraftSoon(); }
+  function clearDraft() { const k = draftKey(); if (k) localStorage.removeItem(k); $('#draftBanner').hidden = true; }
+  function restoreDraft() {
+    const k = draftKey();
+    let d = null;
+    try { d = JSON.parse(localStorage.getItem(k) || 'null'); } catch (e) { d = null; }
+    if (!d || Date.now() - d.t > 24 * 3600e3) { if (d) localStorage.removeItem(k); return; }
+    state.suspendDraft = true;
+    Object.entries(d.fields || {}).forEach(([id, v]) => { const el = document.getElementById(id); if (el) el.value = v; });
+    state.meds = Array.isArray(d.meds) ? d.meds : [];
+    state.suspendDraft = false;
+    renderMeds();
+    $('#draftBanner').hidden = false;
+    $('#draftBanner').innerHTML = `<div class="row between"><span>${B.icon('save')} تم استرجاع كشف لم يُحفظ لهذا المريض (من ${B.fmtTime(d.t)}).</span>
+      <button class="btn btn-sm btn-ghost" type="button" data-drop-draft>${B.icon('trash')}تجاهل المسودة</button></div>`;
+  }
+  $('#draftBanner').addEventListener('click', (e) => {
+    if (!e.target.closest('[data-drop-draft]')) return;
+    clearDraft(); clearForm(); prefillFromTicket(state.sel && state.sel.queue);
+  });
+  $('#examForms').addEventListener('input', saveDraft);
+  $('#examForms').addEventListener('change', saveDraft);
+  window.addEventListener('pagehide', saveDraftNow);
+
+  // ------------------------------------------------------------------
+  // Copy from the last visit
+  // ------------------------------------------------------------------
+  async function lastVisitWith(col) {
+    const rows = await B.q(B.db.from('Visits').select(`VisitID,VisitDate,${col}`).eq('PatientID', state.sel.patient.PatientID)
+      .not(col, 'is', null).order('CreatedAt', { ascending: false }).limit(5));
+    return rows.find((r) => (col === 'Prescription' ? Array.isArray(r[col]) && r[col].length : r[col])) || null;
+  }
+  $('#btnCopyRef').addEventListener('click', (e) => B.run(e.currentTarget, async () => {
+    const v = await lastVisitWith('Refraction');
+    if (!v) throw new Error('لا توجد مقاسات محفوظة في زيارات سابقة');
+    const r = v.Refraction;
+    ['od', 'os'].forEach((eye) => REF.forEach((k) => ($(`#${eye}_${k}`).value = (r[eye] || {})[k] || '')));
+    $('#ipd').value = r.ipd || '';
+    if (r.lens) $('#lensType').value = r.lens;
+    saveDraft();
+    B.toast(`تم نسخ المقاسات من زيارة ${B.fmtDate(v.VisitDate)}`, 'success');
+  }));
+  $('#btnCopyRx').addEventListener('click', (e) => B.run(e.currentTarget, async () => {
+    const v = await lastVisitWith('Prescription');
+    if (!v) throw new Error('لا توجد روشتة في زيارات سابقة');
+    const names = new Set(state.meds.map((m) => m.name));
+    v.Prescription.forEach((m) => { if (!names.has(m.name)) state.meds.push({ ...m }); });
+    renderMeds();
+    B.toast(`تم نسخ روشتة ${B.fmtDate(v.VisitDate)}`, 'success');
+  }));
+
+  // ------------------------------------------------------------------
+  // Templates (ready exam texts & prescriptions)
+  // ------------------------------------------------------------------
+  let templates = [];
+  async function loadTemplates() {
+    try { templates = await B.q(B.db.from('DoctorTemplates').select('*').order('Title')); }
+    catch (e) { templates = []; ['cmbExamTpl', 'cmbRxTpl', 'btnSaveExamTpl', 'btnSaveRxTpl'].forEach((id) => ($('#' + id).hidden = true)); return; }
+    const opts = (kind, ph) => {
+      const list = templates.filter((t) => t.Kind === kind);
+      const mine = list.filter((t) => t.OwnerUserID === me.UserID), shared = list.filter((t) => t.OwnerUserID !== me.UserID);
+      const o = (t) => `<option value="${t.TemplateID}">${esc(t.Title)}</option>`;
+      return `<option value="">${ph}</option>` +
+        (mine.length ? `<optgroup label="قوالبي">${mine.map(o).join('')}</optgroup>` : '') +
+        (shared.length ? `<optgroup label="قوالب المركز">${shared.map(o).join('')}</optgroup>` : '') +
+        (list.length ? '<option value="__manage">حذف قالب…</option>' : '');
+    };
+    $('#cmbExamTpl').innerHTML = opts('exam', 'قوالب الكشف');
+    $('#cmbRxTpl').innerHTML = opts('rx', 'روشتات جاهزة');
+  }
+  async function manageTemplates(kind) {
+    const own = templates.filter((t) => t.Kind === kind && (t.OwnerUserID === me.UserID || me.IsAdmin));
+    if (!own.length) { B.toast('لا توجد قوالب يمكنك حذفها', 'info'); return; }
+    const title = await B.prompt(`اكتب اسم القالب المراد حذفه بالظبط:\n${own.map((t) => '• ' + t.Title).join('\n')}`, { title: 'حذف قالب', okText: 'حذف' });
+    const t = own.find((x) => x.Title === title);
+    if (!title) return;
+    if (!t) { B.toast('لا يوجد قالب بهذا الاسم', 'warn'); return; }
+    await B.run(null, async () => { await B.q(B.db.from('DoctorTemplates').delete().eq('TemplateID', t.TemplateID)); await loadTemplates(); }, 'تم حذف القالب');
+  }
+  $('#cmbExamTpl').addEventListener('change', () => {
+    const v = $('#cmbExamTpl').value; $('#cmbExamTpl').value = '';
+    if (v === '__manage') { manageTemplates('exam'); return; }
+    const t = templates.find((x) => String(x.TemplateID) === v);
+    if (!t) return;
+    const add = (id, text) => { if (!text) return; const el = $('#' + id); el.value = el.value.trim() ? el.value.trim() + '\n' + text : text; };
+    add('txtComplaint', t.Body.Complaint); add('txtFindings', t.Body.Findings); add('txtDiagnosis', t.Body.Diagnosis);
+    saveDraft();
+    B.toast(`تم تطبيق قالب "${t.Title}"`, 'success');
+  });
+  $('#cmbRxTpl').addEventListener('change', () => {
+    const v = $('#cmbRxTpl').value; $('#cmbRxTpl').value = '';
+    if (v === '__manage') { manageTemplates('rx'); return; }
+    const t = templates.find((x) => String(x.TemplateID) === v);
+    if (!t) return;
+    const names = new Set(state.meds.map((m) => m.name));
+    (t.Body.meds || []).forEach((m) => { if (!names.has(m.name)) state.meds.push({ ...m }); });
+    renderMeds();
+    B.toast(`تمت إضافة روشتة "${t.Title}"`, 'success');
+  });
+  async function saveTemplate(kind, body) {
+    const shared = me.IsAdmin && (await B.confirm('هل تريد إتاحة القالب لكل أطباء المركز؟', { okText: 'قالب مشترك', cancelText: 'لي فقط' }));
+    const title = await B.prompt('اسم القالب', { title: 'حفظ كقالب', placeholder: kind === 'rx' ? 'روشتة بعد الفاكو' : 'كشف مياه بيضاء' });
+    if (!title) return;
+    await B.run(null, async () => {
+      await B.q(B.db.from('DoctorTemplates').insert({ Kind: kind, Title: title, Body: body, OwnerUserID: shared ? null : me.UserID }));
+      await loadTemplates();
+    }, `تم حفظ القالب "${title}"`);
+  }
+  $('#btnSaveExamTpl').addEventListener('click', () => {
+    const body = { Complaint: $('#txtComplaint').value.trim(), Findings: $('#txtFindings').value.trim(), Diagnosis: $('#txtDiagnosis').value.trim() };
+    if (!body.Complaint && !body.Findings && !body.Diagnosis) { B.toast('اكتب الشكوى أو الفحص أو التشخيص أولاً', 'warn'); return; }
+    saveTemplate('exam', body);
+  });
+  $('#btnSaveRxTpl').addEventListener('click', () => {
+    if (!state.meds.length) { B.toast('أضف أدوية للروشتة أولاً', 'warn'); return; }
+    saveTemplate('rx', { meds: state.meds });
+  });
+
+  // ------------------------------------------------------------------
+  // Attachments (view what reception uploaded, add from the clinic)
+  // ------------------------------------------------------------------
+  let fileRows = [];
+  async function countFiles() {
+    const p = state.sel && state.sel.patient;
+    if (!p) return;
+    fileRows = await B.files.list(p.PatientID);
+    $('#cntFiles').textContent = fileRows.length;
+    $('#cntFiles').hidden = !fileRows.length;
+  }
+  function renderFiles() {
+    $('#docFilesList').innerHTML = fileRows.length ? fileRows.map(B.files.card).join('')
+      : `<div class="empty">${B.icon('paperclip')}<div class="e-title">لا توجد مرفقات لهذا المريض</div></div>`;
+  }
+  $('#btnFiles').addEventListener('click', () => B.run(null, async () => {
+    $('#filesTitle').textContent = `مرفقات — ${state.sel.patient.FullName}`;
+    $('#docFilesList').innerHTML = '<div class="skeleton"></div>';
+    B.modal('filesModal').open();
+    await countFiles();
+    renderFiles();
+  }));
+  $('#docFilesList').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-view-file]');
+    if (b) B.files.open(fileRows.find((x) => String(x.AttachmentID) === b.dataset.viewFile));
+  });
+  $('#btnDocUpload').addEventListener('click', (e) => B.run(e.currentTarget, async () => {
+    const row = await B.files.upload(state.sel.patient.PatientID, $('#dFileTitle').value.trim(), $('#dFile').files[0], me.FullName);
+    $('#dFileTitle').value = ''; $('#dFile').value = '';
+    await countFiles(); renderFiles();
+    B.toast(`تم حفظ المرفق ${row.SerialNo}`, 'success');
+  }));
+
+  // ------------------------------------------------------------------
+  // Call-center booking note for today
+  // ------------------------------------------------------------------
+  async function loadApptNote() {
+    const box = $('#apptNote');
+    box.hidden = true;
+    const p = state.sel && state.sel.patient;
+    if (!p) return;
+    const rows = await B.q(B.db.from('Appointments').select('TimeSlot,DoctorName,Notes,ServiceType,Source')
+      .eq('PatientID', p.PatientID).eq('AppointmentDay', B.today()).neq('Status', 'Cancelled').limit(1));
+    const a = rows[0];
+    if (!a) return;
+    box.hidden = false;
+    box.innerHTML = `${B.icon('phone')} <b>حجز اليوم</b> الساعة <span class="num">${B.fmtSlot(a.TimeSlot || '00:00')}</span>${a.DoctorName ? ' مع د. ' + esc(a.DoctorName) : ''}${a.ServiceType ? ' — ' + esc(a.ServiceType) : ''}
+      ${a.Notes ? `<div style="margin-top:4px"><b>ملاحظة الحجز:</b> ${esc(a.Notes)}</div>` : ''}`;
+  }
 
   // ------------------------------------------------------------------
   // Direct open
@@ -466,6 +767,8 @@
   renderBanner();
   renderMeds();
   B.run(null, loadMedCatalog);
+  B.run(null, loadServiceLists);
+  B.run(null, loadTemplates);
   await B.run(null, loadQueue);
   B.live('PatientQueue', async () => {
     await loadQueue().catch(() => {});

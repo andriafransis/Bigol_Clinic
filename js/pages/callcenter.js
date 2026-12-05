@@ -72,12 +72,14 @@
     if (!day) return;
     let q = B.db.from('Appointments').select('AppointmentID,PatientID,PatientName,Mobile,DoctorName,TimeSlot,Status,Department,Notes')
       .eq('AppointmentDay', day).neq('Status', 'Cancelled').order('TimeSlot');
-    const [all, sch] = await Promise.all([
+    const [all, schAll] = await Promise.all([
       B.q(q),
-      doctor ? B.q(B.db.from('DoctorDailySchedules').select('*').eq('DoctorName', doctor).eq('ScheduleDate', day).limit(1)) : Promise.resolve([])
+      B.q(B.db.from('DoctorDailySchedules').select('*').eq('ScheduleDate', day))
     ]);
-    state.schedule = sch && sch[0] ? sch[0] : null;
+    state.daySchedules = schAll || [];
+    state.schedule = doctor ? state.daySchedules.find((x) => x.DoctorName === doctor) || null : null;
     state.dayAppts = all;
+    renderOverview(day);
     state.booked = doctor ? all.filter((a) => a.DoctorName === doctor) : [];
     if (state.slot && state.booked.some((a) => a.TimeSlot === state.slot)) state.slot = null;
     renderSlots(doctor, day);
@@ -113,15 +115,75 @@
     else { info.className = 'callout info'; info.innerHTML = `${B.icon('calendar')} ${esc(sc.Department)}${sc.Specialty ? ' — ' + esc(sc.Specialty) : ''} • كشف جديد <b class="num">${sc.MaxNewConsultations ?? 0}</b> • استشارات <b class="num">${sc.MaxFollowups ?? 0}</b> • فحوصات/ليزر <b class="num">${sc.MaxScansOrLaser ?? 0}</b>`; }
   }
 
+  function renderOverview(day) {
+    $('#dayTitle').innerHTML = `${B.icon('calendar')}${new Date(day + 'T12:00:00').toLocaleDateString('ar-EG-u-nu-latn', { weekday: 'long', day: 'numeric', month: 'long' })}`;
+    const cur = $('#callDoctor').value;
+    $('#docsOverview').innerHTML = doctors.length ? doctors.map((d) => {
+      const sc = state.daySchedules.find((x) => x.DoctorName === d.FullName);
+      const n = state.dayAppts.filter((a) => a.DoctorName === d.FullName).length;
+      const cap = sc ? Number(sc.MaxNewConsultations || 0) + Number(sc.MaxFollowups || 0) : null;
+      const pct = cap ? Math.min(100, Math.round((n / cap) * 100)) : 0;
+      return `<button type="button" class="slot ${d.FullName === cur ? 'selected' : ''}" data-doc="${esc(d.FullName)}" style="align-items:stretch;text-align:start">
+        <span class="strong" style="font-size:15px">د. ${esc(d.FullName)}</span>
+        <span class="small muted">${sc ? esc(sc.Specialty || sc.Department) : 'لا توجد جدولة'}</span>
+        ${sc && sc.IsLocked ? '<span class="chip chip-red">الحجز موقوف</span>'
+          : `<span class="row between small"><span>محجوز <b class="num">${n}</b>${cap ? ` / <span class="num">${cap}</span>` : ''}</span></span>
+             ${cap ? `<span class="progress"><span style="width:${pct}%;background:${pct >= 100 ? 'var(--red)' : 'var(--iris)'}"></span></span>` : ''}`}
+      </button>`;
+    }).join('') : '<div class="muted">لا يوجد أطباء مسجلون. أضفهم من الإدارة ← المستخدمون.</div>';
+  }
+  $('#docsOverview').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-doc]');
+    if (!b) return;
+    $('#callDoctor').value = b.dataset.doc;
+    if (!state.moving) state.slot = null;
+    B.run(null, loadSlots);
+  });
+  const shiftDay = (n) => {
+    const d = new Date(($('#callDate').value || B.today()) + 'T12:00:00');
+    d.setDate(d.getDate() + n);
+    const iso = d.toISOString().slice(0, 10);
+    if (iso < B.today()) return;
+    $('#callDate').value = iso;
+    if (!state.moving) state.slot = null;
+    B.run(null, loadSlots);
+  };
+  $('#dayPrev').addEventListener('click', () => shiftDay(-1));
+  $('#dayNext').addEventListener('click', () => shiftDay(1));
+  $('#dayToday').addEventListener('click', () => { $('#callDate').value = B.today(); state.slot = null; B.run(null, loadSlots); });
+
+  // Service list for the chosen department (the center's own services)
+  const services = (await B.run(null, () => B.q(B.db.from('ClinicServices').select('Category,ServiceName').eq('IsActive', true).order('ServiceName')))) || [];
+  function fillServices() {
+    const list = services.filter((x) => x.Category === $('#callDept').value);
+    $('#callService').innerHTML = '<option value="">غير محدد</option>' + list.map((x) => `<option>${esc(x.ServiceName)}</option>`).join('');
+  }
+  $('#callDept').addEventListener('change', fillServices);
+  fillServices();
+
+  // WhatsApp confirmation (Egyptian numbers 01xxxxxxxxx → 201xxxxxxxxx)
+  function waLink(a) {
+    let m = String(a.Mobile || '').replace(/\D/g, '');
+    if (m.startsWith('0')) m = '2' + m;
+    const msg = `مرحباً ${a.PatientName || ''}،\nنؤكد حجزك في ${C.clinicName}\nيوم ${B.fmtDate($('#callDate').value)} الساعة ${B.fmtSlot(a.TimeSlot || '00:00')}${a.DoctorName ? '\nمع د. ' + a.DoctorName : ''}\nبرجاء الحضور قبل الميعاد بـ 15 دقيقة.${C.phone ? '\nللاستفسار: ' + C.phone : ''}`;
+    return m.length >= 11 ? `https://wa.me/${m}?text=${encodeURIComponent(msg)}` : null;
+  }
+
+  const STATUS_CHIP = { Completed: '<span class="chip">تم الكشف</span>', Arrived: '<span class="chip chip-iris">حضر</span>' };
+
   function renderAppts() {
-    const rows = state.dayAppts;
+    const f = ($('#apptFilter').value || '').trim();
+    const rows = state.dayAppts.filter((a) => !f || String(a.PatientName || '').includes(f) || String(a.Mobile || '').includes(f));
     $('#apptTable tbody').innerHTML = rows.length ? rows.map((a) => `<tr>
-      <td data-label="الميعاد"><b class="num">${B.fmtSlot(a.TimeSlot || '00:00')}</b></td>
+      <td data-label="الميعاد" style="white-space:nowrap"><b class="num">${B.fmtSlot(a.TimeSlot || '00:00')}</b></td>
       <td data-label="المريض">${esc(a.PatientName || '')}${a.PatientID ? ` <span class="chip chip-iris num">${a.PatientID}</span>` : ' <span class="chip">بدون ملف</span>'}</td>
       <td data-label="الموبايل"><span class="num">${esc(a.Mobile || '')}</span></td>
-      <td data-label="الطبيب">${esc(a.DoctorName || '')}</td>
-      <td data-label="الحالة">${a.Status === 'Completed' ? '<span class="chip">تم الكشف</span>' : '<span class="chip chip-green">مؤكد</span>'}</td>
-      <td class="actions"><button class="btn btn-sm btn-danger" data-cancel="${a.AppointmentID}">${B.icon('x')}إلغاء</button></td></tr>`).join('')
+      <td data-label="الطبيب" style="white-space:nowrap">${esc(a.DoctorName || '')}</td>
+      <td data-label="الحالة">${STATUS_CHIP[a.Status] || '<span class="chip chip-green">مؤكد</span>'}</td>
+      <td class="actions">${STATUS_CHIP[a.Status] ? '' : `
+        ${waLink(a) ? `<a class="btn btn-sm" href="${waLink(a)}" target="_blank" rel="noopener" title="تأكيد بالواتساب">${B.icon('send')}واتساب</a>` : ''}
+        <button class="btn btn-sm" data-move="${a.AppointmentID}">${B.icon('calendar')}نقل</button>
+        <button class="btn btn-sm btn-danger" data-cancel="${a.AppointmentID}">${B.icon('x')}إلغاء</button>`}</td></tr>`).join('')
       : `<tr><td colspan="6"><div class="empty">${B.icon('calendar')}<div class="e-title">لا توجد حجوزات في هذا اليوم</div></div></td></tr>`;
   }
 
@@ -132,9 +194,24 @@
       : 'اختر الطبيب والتاريخ ثم اختر الميعاد من الجدول.';
   }
 
-  $('#slotsGrid').addEventListener('click', (e) => {
+  $('#slotsGrid').addEventListener('click', async (e) => {
     const b = e.target.closest('[data-slot]');
     if (!b) return;
+    if (state.moving) {
+      const a = state.moving, doc = $('#callDoctor').value, day = $('#callDate').value, t = b.dataset.slot;
+      if (!(await B.confirm(`نقل حجز ${a.PatientName || ''} إلى د. ${doc}\n${B.fmtDate(day)} الساعة ${B.fmtSlot(t)}؟`, { okText: 'نقل الحجز' }))) return;
+      B.run(b, async () => {
+        try {
+          await B.q(B.db.from('Appointments').update({ DoctorName: doc, AppointmentDay: day, TimeSlot: t, AppointmentDate: cairoIso(day, t) }).eq('AppointmentID', a.AppointmentID));
+        } catch (err) {
+          if (err.raw && err.raw.code === '23505') throw new Error('هذا الميعاد محجوز بالفعل');
+          throw err;
+        }
+        endMove();
+        await loadSlots();
+      }, 'تم نقل الحجز');
+      return;
+    }
     state.slot = b.dataset.slot;
     B.$$('#slotsGrid .slot').forEach((x) => x.classList.toggle('selected', x === b));
     updateSummary();
@@ -161,7 +238,7 @@
     try {
       await B.q(B.db.from('Appointments').insert({
         PatientID: state.patientId, PatientName: name, Mobile: mobile, DoctorName: doctor,
-        Department: $('#callDept').value, ServiceType: $('#callDept').value, AppointmentDay: day, TimeSlot: state.slot,
+        Department: $('#callDept').value, ServiceType: $('#callService').value || $('#callDept').value, AppointmentDay: day, TimeSlot: state.slot,
         AppointmentDate: cairoIso(day, state.slot), Status: 'Confirmed', Source: 'كول سنتر',
         Notes: $('#callNotes').value.trim() || null, CreatedBy: me.FullName
       }));
@@ -175,7 +252,21 @@
     await loadSlots();
   }));
 
+  function endMove() { state.moving = null; $('#moveBanner').hidden = true; }
+  $('#apptFilter').addEventListener('input', B.debounce(renderAppts, 150));
+  $('#moveBanner').addEventListener('click', (e) => { if (e.target.closest('[data-endmove]')) endMove(); });
+
   $('#apptTable').addEventListener('click', async (e) => {
+    const mv = e.target.closest('[data-move]');
+    if (mv) {
+      state.moving = state.dayAppts.find((x) => String(x.AppointmentID) === mv.dataset.move);
+      if (!state.moving) return;
+      $('#moveBanner').hidden = false;
+      $('#moveBanner').innerHTML = `<div class="row between"><span>${B.icon('calendar')} نقل حجز <b>${esc(state.moving.PatientName || '')}</b>: اختر اليوم والطبيب ثم الميعاد الجديد من الجدول.</span>
+        <button class="btn btn-sm" data-endmove>${B.icon('x')}إلغاء النقل</button></div>`;
+      $('#moveBanner').scrollIntoView({ behavior: 'smooth', block: 'center' });
+      return;
+    }
     const b = e.target.closest('[data-cancel]');
     if (!b) return;
     if (!(await B.confirm('إلغاء هذا الحجز؟', { danger: true, okText: 'إلغاء الحجز', cancelText: 'رجوع' }))) return;
