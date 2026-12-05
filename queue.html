@@ -26,15 +26,16 @@
     <div class="tv-clock num" id="tvClock">--:--</div>
     <div class="row tv-controls" style="gap:6px">
       <span class="tv-warn" id="voiceWarn" hidden title="ثبّت صوتاً عربياً أو استخدم متصفح Microsoft Edge">لا يوجد صوت عربي على الجهاز: النداء بالجرس فقط</span>
+      <select class="select tv-voice" id="cmbVoice" aria-label="صوت النداء على هذا الجهاز" title="صوت النداء على هذا الجهاز" hidden></select>
       <button class="btn btn-sm btn-dark" id="btnSound" data-i="tv">تفعيل الصوت</button>
       <button class="btn btn-sm btn-dark" id="btnFull" data-i="maximize">ملء الشاشة</button>
       <a class="btn btn-sm btn-dark" id="btnBack" href="#" data-i="arrow-left">رجوع</a>
     </div>
   </header>
+  <div class="tv-windows" id="tvCounters"></div>
   <div class="tv-body">
     <section class="stack" style="gap:20px">
       <div class="tv-now" id="tvNow" aria-live="assertive" style="flex:1"></div>
-      <div class="tv-card" id="tvCounters" hidden></div>
     </section>
     <section class="stack" id="tvLists"></section>
   </div>

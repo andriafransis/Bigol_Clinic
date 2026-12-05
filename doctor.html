@@ -152,11 +152,14 @@
 
         <!-- Scans -->
         <div class="panel" data-dept="وحدة الفحوصات" hidden>
-          <div class="panel-head"><div class="panel-title"><span data-i="scan"></span>تقرير الفحص</div><button class="btn btn-sm" type="button" id="btnPrintScan" data-i="printer">طباعة التقرير</button></div>
+          <div class="panel-head"><div class="panel-title"><span data-i="scan"></span>تقرير الفحص</div><div class="row" style="gap:6px"><select class="select" data-rtpl="وحدة الفحوصات" aria-label="قوالب التقارير" style="width:auto;min-height:34px;padding-block:2px"></select>
+            <button class="btn btn-sm btn-ghost" type="button" data-rtpl-save="وحدة الفحوصات" data-i="save">حفظ كقالب</button>
+            <button class="btn btn-sm" type="button" id="btnPrintScan" data-i="printer">طباعة التقرير</button></div></div>
           <div class="panel-body stack">
             <div class="grid g-3">
               <div class="field span-2"><label for="scanType">الفحص</label><input class="input" id="scanType" list="svcScans" placeholder="OCT Macula"></div>
               <div class="field"><label for="scanEye">العين</label><select class="select" id="scanEye"><option>العينين (OU)</option><option>العين اليمنى (OD)</option><option>العين اليسرى (OS)</option></select></div>
+              <div class="field span-3"><label for="scanRef">الطبيب المحوِّل (يظهر في رأس التقرير)</label><input class="input" id="scanRef" list="docsList" placeholder="بيتملى لوحده من آخر تحويل للمريض"></div>
             </div>
             <div class="field"><label for="scanReport">النتائج والانطباع (Findings &amp; Impression)</label><textarea class="textarea" id="scanReport" rows="8"></textarea></div>
           </div>
@@ -164,11 +167,14 @@
 
         <!-- Laser -->
         <div class="panel" data-dept="وحدة الليزر" hidden>
-          <div class="panel-head"><div class="panel-title"><span data-i="zap"></span>جلسة الليزر</div><button class="btn btn-sm" type="button" id="btnPrintLaser" data-i="printer">طباعة التقرير</button></div>
+          <div class="panel-head"><div class="panel-title"><span data-i="zap"></span>جلسة الليزر</div><div class="row" style="gap:6px"><select class="select" data-rtpl="وحدة الليزر" aria-label="قوالب التقارير" style="width:auto;min-height:34px;padding-block:2px"></select>
+            <button class="btn btn-sm btn-ghost" type="button" data-rtpl-save="وحدة الليزر" data-i="save">حفظ كقالب</button>
+            <button class="btn btn-sm" type="button" id="btnPrintLaser" data-i="printer">طباعة التقرير</button></div></div>
           <div class="panel-body stack">
             <div class="grid g-3">
               <div class="field span-2"><label for="laserType">نوع الجلسة</label><input class="input" id="laserType" list="svcLaser"></div>
               <div class="field"><label for="laserEye">العين</label><select class="select" id="laserEye"><option>العين اليمنى (OD)</option><option>العين اليسرى (OS)</option><option>العينين (OU)</option></select></div>
+              <div class="field span-3"><label for="laserRef">الطبيب المحوِّل (يظهر في رأس التقرير)</label><input class="input" id="laserRef" list="docsList" placeholder="بيتملى لوحده من آخر تحويل للمريض"></div>
             </div>
             <div class="grid g-4 keep">
               <div class="field"><label for="laserEnergy">الطاقة (mJ / mW)</label><input class="input ltr" id="laserEnergy" inputmode="decimal"></div>
@@ -184,7 +190,8 @@
         <div class="panel" data-dept="وحدة العمليات" hidden>
           <div class="panel-head">
             <div class="panel-title"><span data-i="scalpel"></span>غرفة العمليات</div>
-            <div class="row"><span class="chip chip-ink num" id="surgTimer" style="font-size:16px;padding:4px 14px">00:00:00</span>
+            <div class="row"><select class="select" data-rtpl="وحدة العمليات" aria-label="قوالب التقارير" style="width:auto;min-height:34px;padding-block:2px"></select>
+            <button class="btn btn-sm btn-ghost" type="button" data-rtpl-save="وحدة العمليات" data-i="save">حفظ كقالب</button><span class="chip chip-ink num" id="surgTimer" style="font-size:16px;padding:4px 14px">00:00:00</span>
               <button class="btn btn-sm btn-primary" type="button" id="btnSurgTimer" data-i="play">بدء العملية</button>
               <button class="btn btn-sm" type="button" id="btnPrintSurg" data-i="printer">طباعة التقرير</button></div>
           </div>
@@ -193,6 +200,7 @@
               <div class="field span-3"><label for="surgProc">العملية</label><input class="input" id="surgProc" list="svcSurg"></div>
               <div class="field"><label for="surgEye">العين</label><select class="select" id="surgEye"><option>العين اليمنى (OD)</option><option>العين اليسرى (OS)</option><option>العينين (OU)</option></select></div>
               <div class="field span-2"><label for="surgAnes">التخدير</label><select class="select" id="surgAnes"><option>موضعي قطرات (Topical)</option><option>موضعي حقن (Peribulbar Block)</option><option>تخدير كلي (General Anesthesia)</option></select></div>
+              <div class="field span-3"><label for="surgRef">الطبيب المحوِّل (يظهر في رأس التقرير)</label><input class="input" id="surgRef" list="docsList" placeholder="بيتملى لوحده من آخر تحويل للمريض"></div>
             </div>
             <div class="grid g-3 keep">
               <div class="field"><label for="iolModel">موديل العدسة</label><input class="input ltr" id="iolModel" placeholder="AcrySof IQ"></div>
@@ -251,7 +259,7 @@
     </div>
   </dialog>
 
-  <datalist id="medsList"></datalist>
+  <datalist id="medsList"></datalist><datalist id="docsList"></datalist>
   <datalist id="svcScans"></datalist><datalist id="svcLaser"></datalist><datalist id="svcSurg"></datalist>
   <datalist id="dosesList">
     <option value="نقطة 4 مرات يومياً"><option value="نقطة 3 مرات يومياً"><option value="نقطة مرتين يومياً"><option value="نقطة مرة قبل النوم"><option value="نقطة كل ساعتين"><option value="مرهم قبل النوم"><option value="قرص مرتين يومياً بعد الأكل">

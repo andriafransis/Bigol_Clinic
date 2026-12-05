@@ -39,6 +39,12 @@ window.BEGOL_CONFIG = {
   tvRepeat: 2,              // how many times each call is spoken
   tvVoice: true,            // spoken Arabic call (false = chime only)
   tvTicker: '',             // scrolling message at the bottom of the TV
+  tvRate: 0.9,              // voice speed (0.6 slow … 1.3 fast)
+  tvPitch: 1,               // voice pitch (0.7 deep … 1.3 high)
+  tvChime: 'airport',       // 'airport' | 'ding' | 'bell' | 'none'
+  // What the voice says. Words between {} are filled in automatically.
+  tvCounterText: 'رقم {الرقم}، تفضل إلى {الشباك}',
+  tvClinicText: 'رقم {الرقم}، {الاسم}، تفضل إلى {القسم}، {الطبيب}',
 
   // Printouts (reports / prescriptions)
   printPaper: 'A4',         // 'A4' | 'A5'

@@ -27,6 +27,7 @@
     $('#cmbDocFilter').value = asDoc;
     B.toast(`بتشوف دلوقتي شاشة د. ${asDoc} زي ما هي قدامه`, 'info');
   }
+  $('#docsList').innerHTML = doctorsList.map((d) => `<option value="${esc(d.FullName)}">${esc(d.Title || '')}</option>`).join('');
   if (![...$('#cmbDocFilter').options].some((o) => o.value === $('#cmbDocFilter').value)) $('#cmbDocFilter').value = '';
 
   // ------------------------------------------------------------------
@@ -214,7 +215,7 @@
     B.$$('#odGrid input, #osGrid input').forEach((i) => (i.value = ''));
     $('#ipd').value = '';
     $('#scanType').value = ''; $('#surgProc').value = ''; $('#laserType').value = '';
-    ['laserEnergy', 'laserSpot', 'laserShots', 'laserIop', 'iolModel', 'iolPower', 'iolSerial'].forEach((id) => ($('#' + id).value = ''));
+    ['laserEnergy', 'laserSpot', 'laserShots', 'laserIop', 'iolModel', 'iolPower', 'iolSerial', 'scanRef', 'laserRef', 'surgRef'].forEach((id) => ($('#' + id).value = ''));
     state.meds = [];
     renderMeds();
     stopTimer(true);
@@ -246,8 +247,33 @@
     const opt = [...$('#' + selectId).options].find((o) => o.value.includes(key));
     if (opt) $('#' + selectId).value = opt.value;
   }
+  // Referring doctor: the doctor who ordered this scan / laser / surgery (last 60 days),
+  // otherwise the last clinic doctor who examined the patient.
+  async function prefillReferrer(q) {
+    if (!q || q.Department === 'عيادة الكشف') return;
+    const id = { 'وحدة الفحوصات': 'scanRef', 'وحدة الليزر': 'laserRef', 'وحدة العمليات': 'surgRef' }[q.Department];
+    if (!id || $('#' + id).value.trim()) return;
+    const since = new Date(Date.now() - 60 * 864e5).toISOString();
+    const types = q.Department === 'وحدة العمليات' ? ['surgery'] : ['scans', 'surgery'];
+    let name = '';
+    try {
+      const orders = await B.q(B.db.from('MedicalOrders').select('CreatedBy,TitleEn,TitleAr,CreatedAt')
+        .eq('PatientID', q.PatientID).in('OrderType', types).gte('CreatedAt', since).order('CreatedAt', { ascending: false }).limit(10));
+      const svc = String(q.ServiceType || '').toLowerCase();
+      const match = orders.find((o) => svc && [o.TitleEn, o.TitleAr].some((t) => t && (svc.includes(t.toLowerCase()) || t.toLowerCase().includes(svc))));
+      name = (match || orders[0] || {}).CreatedBy || '';
+      if (!name) {
+        const v = await B.q(B.db.from('Visits').select('DoctorName,CreatedBy').eq('PatientID', q.PatientID)
+          .eq('Department', 'عيادة الكشف').order('CreatedAt', { ascending: false }).limit(1));
+        name = v[0] ? (v[0].DoctorName || v[0].CreatedBy || '') : '';
+      }
+    } catch (e) { /* leave empty */ }
+    if (name && !$('#' + id).value.trim() && state.sel && state.sel.queue === q) $('#' + id).value = name;
+  }
+
   function prefillFromTicket(q) {
     if (!q) return;
+    prefillReferrer(q);
     if (q.Department === 'وحدة الفحوصات') { $('#scanType').value = q.ServiceType || ''; pickEye('scanEye', q.EyeSide); }
     if (q.Department === 'وحدة الليزر') { $('#laserType').value = q.ServiceType || ''; pickEye('laserEye', q.EyeSide); }
     if (q.Department === 'وحدة العمليات') { $('#surgProc').value = q.ServiceType || ''; pickEye('surgEye', q.EyeSide); }
@@ -311,7 +337,8 @@
   const pick = (map) => { const o = {}; Object.entries(map).forEach(([k, id]) => { const v = $('#' + id).value.trim(); if (v) o[k] = v; }); return Object.keys(o).length ? o : null; };
   const laserData = () => pick({ energy: 'laserEnergy', spot: 'laserSpot', shots: 'laserShots', postIOP: 'laserIop' });
   const iolData = () => pick({ iolModel: 'iolModel', iolPower: 'iolPower', iolSerial: 'iolSerial' });
-  const dataLine = (d, labels) => (d ? Object.entries(d).map(([k, v]) => `${labels[k] || k}: <span class="ltr">${esc(v)}</span>`).join(' &nbsp;|&nbsp; ') : '');
+  const withRef = (d, id) => { const r = $('#' + id).value.trim(); return r ? { ...(d || {}), referredBy: r } : d; };
+  const dataLine = (d, labels) => (d ? Object.entries(d).filter(([k]) => k !== 'referredBy').map(([k, v]) => `${labels[k] || k}: <span class="ltr">${esc(v)}</span>`).join(' &nbsp;|&nbsp; ') : '');
   const LASER_LBL = { energy: 'الطاقة', spot: 'حجم البقعة', shots: 'الطلقات', postIOP: 'الضغط بعد الجلسة' };
   const IOL_LBL = { iolModel: 'العدسة', iolPower: 'القوة', iolSerial: 'المسلسل' };
 
@@ -331,12 +358,12 @@
       if (!payload.Diagnosis && !payload.Findings && !state.meds.length && !payload.Refraction) throw new Error('اكتب التشخيص أو الفحص أو أضف روشتة قبل الحفظ.');
     } else if (dept === 'وحدة الفحوصات') {
       if (!$('#scanReport').value.trim()) throw new Error('اكتب نتائج الفحص أولاً.');
-      Object.assign(payload, { ProcedureName: $('#scanType').value.trim(), ProcedureEye: $('#scanEye').value, Findings: $('#scanReport').value.trim(), Diagnosis: 'تقرير فحص: ' + $('#scanType').value.trim() });
+      Object.assign(payload, { ProcedureName: $('#scanType').value.trim(), ProcedureEye: $('#scanEye').value, Findings: $('#scanReport').value.trim(), Diagnosis: 'تقرير فحص: ' + $('#scanType').value.trim(), ProcedureData: withRef(null, 'scanRef') });
     } else if (dept === 'وحدة الليزر') {
-      Object.assign(payload, { ProcedureName: $('#laserType').value.trim(), ProcedureEye: $('#laserEye').value, Findings: $('#laserNotes').value.trim(), Diagnosis: 'جلسة ليزر: ' + $('#laserType').value.trim(), ProcedureData: laserData() });
+      Object.assign(payload, { ProcedureName: $('#laserType').value.trim(), ProcedureEye: $('#laserEye').value, Findings: $('#laserNotes').value.trim(), Diagnosis: 'جلسة ليزر: ' + $('#laserType').value.trim(), ProcedureData: withRef(laserData(), 'laserRef') });
     } else {
       if (!$('#surgProc').value.trim()) throw new Error('اكتب اسم العملية.');
-      Object.assign(payload, { ProcedureName: $('#surgProc').value.trim(), ProcedureEye: $('#surgEye').value, Anesthesia: $('#surgAnes').value, Findings: $('#surgNotes').value.trim(), Diagnosis: 'عملية: ' + $('#surgProc').value.trim(), DurationMinutes: state.elapsed ? Math.max(1, Math.round(state.elapsed / 60)) : null, ProcedureData: iolData() });
+      Object.assign(payload, { ProcedureName: $('#surgProc').value.trim(), ProcedureEye: $('#surgEye').value, Anesthesia: $('#surgAnes').value, Findings: $('#surgNotes').value.trim(), Diagnosis: 'عملية: ' + $('#surgProc').value.trim(), DurationMinutes: state.elapsed ? Math.max(1, Math.round(state.elapsed / 60)) : null, ProcedureData: withRef(iolData(), 'surgRef') });
     }
     if (state.editVisit) {
       const patch = { ...payload };
@@ -411,9 +438,21 @@
       ${signBlock()}`, { title: 'كارت النظارة' });
   });
 
+  // Header block of every investigation / laser / surgery report
+  function reportHead(procLabel, proc, eye, referrer) {
+    const p = state.sel.patient;
+    const cell = (k, v, cls) => `<td><b>${k}</b><span class="${cls || ''}">${v}</span></td>`;
+    return `<table class="rhead">
+      <tr>${cell('اسم المريض', esc(p.FullName))}${cell('رقم الملف (ID)', `${p.PatientID}`, 'ltr')}</tr>
+      <tr>${cell('السن / النوع', `${esc(p.Age || '—')}${p.Gender ? ' سنة • ' + esc(p.Gender) : ''}`)}${cell('التاريخ', B.fmtDate(new Date()))}</tr>
+      <tr>${cell(procLabel, `<span class="ltr">${esc(proc || '—')}</span>`)}${cell('العين', esc(eye || '—'))}</tr>
+      <tr>${cell('الطبيب المحوِّل', referrer ? 'د. ' + esc(referrer) : '—')}${cell('الطبيب المسؤول', 'د. ' + esc(me.FullName))}</tr>
+    </table>`;
+  }
+  const REF_INPUT = { 'الفحص': 'scanRef', 'الجلسة': 'laserRef', 'العملية': 'surgRef' };
   function printReport(titleAr, titleEn, procLabel, proc, eye, body, extra) {
-    B.print(`${B.letterhead(titleAr, titleEn)}${metaBlock()}
-      <div class="box"><h4>${procLabel}</h4><b>${esc(proc || '—')}</b> &nbsp; — &nbsp; ${esc(eye || '')}${extra || ''}</div>
+    B.print(`${B.letterhead(titleAr, titleEn)}${reportHead(procLabel, proc, eye, $('#' + REF_INPUT[procLabel]).value.trim())}
+      ${extra ? `<div class="box">${extra}</div>` : ''}
       <div class="box"><h4>التقرير</h4><div class="pre">${esc(body || '—')}</div></div>${signBlock()}`, { title: titleAr });
   }
   $('#btnPrintScan').addEventListener('click', () => printReport('تقرير فحص وأشعة', 'INVESTIGATION REPORT', 'الفحص', $('#scanType').value, $('#scanEye').value, $('#scanReport').value));
@@ -536,14 +575,15 @@
       renderMeds();
     } else if (v.Department === 'وحدة الفحوصات') {
       set('scanType', v.ProcedureName); pickSel('scanEye', v.ProcedureEye); set('scanReport', v.Findings);
+      set('scanRef', (v.ProcedureData || {}).referredBy);
     } else if (v.Department === 'وحدة الليزر') {
       set('laserType', v.ProcedureName); pickSel('laserEye', v.ProcedureEye); set('laserNotes', v.Findings);
       const d = v.ProcedureData || {};
-      set('laserEnergy', d.energy); set('laserSpot', d.spot); set('laserShots', d.shots); set('laserIop', d.postIOP);
+      set('laserEnergy', d.energy); set('laserSpot', d.spot); set('laserShots', d.shots); set('laserIop', d.postIOP); set('laserRef', d.referredBy);
     } else {
       set('surgProc', v.ProcedureName); pickSel('surgEye', v.ProcedureEye); pickSel('surgAnes', v.Anesthesia); set('surgNotes', v.Findings);
       const d = v.ProcedureData || {};
-      set('iolModel', d.iolModel); set('iolPower', d.iolPower); set('iolSerial', d.iolSerial);
+      set('iolModel', d.iolModel); set('iolPower', d.iolPower); set('iolSerial', d.iolSerial); set('surgRef', d.referredBy);
     }
     $('#editBanner').hidden = false;
     $('#editBanner').innerHTML = `<div class="row between"><span>${B.icon('edit')} أنت تعدّل كشف يوم <b>${B.fmtDate(v.VisitDate)}</b> (${esc(v.Department || '')}). اضغط "حفظ التعديل" بعد الانتهاء.</span>
@@ -633,7 +673,7 @@
   let templates = [];
   async function loadTemplates() {
     try { templates = await B.q(B.db.from('DoctorTemplates').select('*').order('Title')); }
-    catch (e) { templates = []; ['cmbExamTpl', 'cmbRxTpl', 'btnSaveExamTpl', 'btnSaveRxTpl'].forEach((id) => ($('#' + id).hidden = true)); return; }
+    catch (e) { templates = []; ['cmbExamTpl', 'cmbRxTpl', 'btnSaveExamTpl', 'btnSaveRxTpl'].forEach((id) => ($('#' + id).hidden = true)); B.$$('[data-rtpl],[data-rtpl-save]').forEach((x) => (x.hidden = true)); return; }
     const opts = (kind, ph) => {
       const list = templates.filter((t) => t.Kind === kind);
       const mine = list.filter((t) => t.OwnerUserID === me.UserID), shared = list.filter((t) => t.OwnerUserID !== me.UserID);
@@ -644,6 +684,13 @@
         (list.length ? '<option value="__manage">حذف قالب…</option>' : '');
     };
     $('#cmbExamTpl').innerHTML = opts('exam', 'قوالب الكشف');
+    B.$$('[data-rtpl]').forEach((sel) => {
+      const dept = sel.dataset.rtpl;
+      const keep = templates;
+      templates = keep.filter((t) => t.Kind !== 'report' || (t.Body && t.Body.Department === dept));
+      sel.innerHTML = opts('report', 'قوالب التقارير');
+      templates = keep;
+    });
     $('#cmbRxTpl').innerHTML = opts('rx', 'روشتات جاهزة');
   }
   async function manageTemplates(kind) {
@@ -675,15 +722,41 @@
     renderMeds();
     B.toast(`تمت إضافة روشتة "${t.Title}"`, 'success');
   });
-  async function saveTemplate(kind, body) {
+  async function saveTemplate(kind, body, ph) {
     const shared = me.IsAdmin && (await B.confirm('هل تريد إتاحة القالب لكل أطباء المركز؟', { okText: 'قالب مشترك', cancelText: 'لي فقط' }));
-    const title = await B.prompt('اسم القالب', { title: 'حفظ كقالب', placeholder: kind === 'rx' ? 'روشتة بعد الفاكو' : 'كشف مياه بيضاء' });
+    const title = await B.prompt('اسم القالب', { title: 'حفظ كقالب', placeholder: ph || (kind === 'rx' ? 'روشتة بعد الفاكو' : 'كشف مياه بيضاء') });
     if (!title) return;
     await B.run(null, async () => {
       await B.q(B.db.from('DoctorTemplates').insert({ Kind: kind, Title: title, Body: body, OwnerUserID: shared ? null : me.UserID }));
       await loadTemplates();
     }, `تم حفظ القالب "${title}"`);
   }
+  // Report templates (scans / laser / surgery): ready texts the doctor writes once
+  const REPORT_FIELDS = {
+    'وحدة الفحوصات': { proc: 'scanType', text: 'scanReport', ph: 'OCT ماكولا طبيعي' },
+    'وحدة الليزر': { proc: 'laserType', text: 'laserNotes', ph: 'YAG Capsulotomy روتيني' },
+    'وحدة العمليات': { proc: 'surgProc', text: 'surgNotes', ph: 'فاكو + عدسة بدون مضاعفات' }
+  };
+  document.addEventListener('change', (e) => {
+    const sel = e.target.closest('[data-rtpl]'); if (!sel) return;
+    const v = sel.value; sel.value = '';
+    if (v === '__manage') { manageTemplates('report'); return; }
+    const t = templates.find((x) => String(x.TemplateID) === v);
+    const f = REPORT_FIELDS[sel.dataset.rtpl];
+    if (!t || !f) return;
+    if (t.Body.Proc && !$('#' + f.proc).value.trim()) $('#' + f.proc).value = t.Body.Proc;
+    const el = $('#' + f.text);
+    el.value = el.value.trim() ? el.value.trim() + '\n' + (t.Body.Text || '') : (t.Body.Text || '');
+    saveDraft();
+    B.toast(`تم تطبيق قالب "${t.Title}"`, 'success');
+  });
+  B.$$('[data-rtpl-save]').forEach((b) => b.addEventListener('click', () => {
+    const dept = b.dataset.rtplSave, f = REPORT_FIELDS[dept];
+    const text = $('#' + f.text).value.trim();
+    if (!text) { B.toast('اكتب نص التقرير أولاً، وبعدين احفظه كقالب', 'warn'); return; }
+    saveTemplate('report', { Department: dept, Proc: $('#' + f.proc).value.trim(), Text: text }, f.ph);
+  }));
+
   $('#btnSaveExamTpl').addEventListener('click', () => {
     const body = { Complaint: $('#txtComplaint').value.trim(), Findings: $('#txtFindings').value.trim(), Diagnosis: $('#txtDiagnosis').value.trim() };
     if (!body.Complaint && !body.Findings && !body.Diagnosis) { B.toast('اكتب الشكوى أو الفحص أو التشخيص أولاً', 'warn'); return; }

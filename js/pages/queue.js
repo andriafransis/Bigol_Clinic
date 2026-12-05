@@ -14,8 +14,6 @@
   const deptLabel = (id) => (C.departments.find((d) => d.id === id) || {}).label || id || '';
   // Privacy on a public screen: first two names only
   const shortName = (n) => String(n || '').trim().split(/\s+/).slice(0, 2).join(' ');
-  // How Arabic voices should pronounce the ticket letters
-  const LETTER = { A: 'إيه', B: 'بي', F: 'إف', S: 'إس', R: 'آر' };
 
   /* ---------------- clock & ticker ---------------- */
   function clock() {
@@ -32,24 +30,22 @@
   }
 
   /* ---------------- sound ---------------- */
-  let ctx = null, soundOn = false, arVoice = null;
-  function pickVoice() {
-    if (!('speechSynthesis' in window)) return;
-    const vs = speechSynthesis.getVoices().filter((v) => /^ar/i.test(v.lang));
-    arVoice = vs.find((v) => /natural|online/i.test(v.name) && /EG/i.test(v.lang))
-      || vs.find((v) => /natural|online/i.test(v.name))
-      || vs.find((v) => /EG/i.test(v.lang)) || vs[0] || null;
-    $('#voiceWarn').hidden = !!arVoice || !VOICE_ON;
+  let soundOn = false;
+  function fillVoices() {
+    const vs = B.tvVoices(), cur = B.tvPickVoice();
+    $('#voiceWarn').hidden = !!vs.length || !VOICE_ON;
+    $('#cmbVoice').hidden = vs.length < 2;
+    $('#cmbVoice').innerHTML = vs.map((v) => `<option value="${esc(v.name)}" ${cur && cur.name === v.name ? 'selected' : ''}>${esc(v.name.replace(/Microsoft |Online \(Natural\) - |Google /g, ''))}</option>`).join('');
   }
-  if ('speechSynthesis' in window) { pickVoice(); speechSynthesis.onvoiceschanged = pickVoice; }
+  if ('speechSynthesis' in window) { fillVoices(); speechSynthesis.onvoiceschanged = fillVoices; }
+  $('#cmbVoice').addEventListener('change', () => {
+    localStorage.setItem('begol-tv-voice', $('#cmbVoice').value);
+    if (soundOn) B.tvSay('تجربة الصوت، رقم إيه واحد، تفضل إلى شباك واحد');
+  });
 
   function enableSound() {
-    try {
-      ctx = ctx || new (window.AudioContext || window.webkitAudioContext)();
-      if (ctx.state === 'suspended') ctx.resume();
-    } catch (e) { ctx = null; }
+    B.tvAudio();
     soundOn = true;
-    // unlock speech on some browsers with an empty utterance
     try { if ('speechSynthesis' in window) speechSynthesis.speak(new SpeechSynthesisUtterance(' ')); } catch (e) { /* ignore */ }
     $('#btnSound').lastChild.textContent = 'الصوت مفعّل';
     $('#tvGate').hidden = true;
@@ -57,7 +53,8 @@
   // If the browser already allows audio (kiosk flag / engaged site), skip the gate.
   try {
     const probe = new (window.AudioContext || window.webkitAudioContext)();
-    if (probe.state === 'running') { ctx = probe; enableSound(); } else probe.close();
+    const ok = probe.state === 'running'; probe.close();
+    if (ok) enableSound();
   } catch (e) { /* ignore */ }
   if (!soundOn) $('#tvGate').hidden = false;
   $('#tvGate').addEventListener('click', () => {
@@ -65,36 +62,7 @@
     if (!document.fullscreenElement) document.documentElement.requestFullscreen().catch(() => {});
   });
   $('#btnGateMute').addEventListener('click', (e) => { e.stopPropagation(); $('#tvGate').hidden = true; });
-
-  function chime() {
-    if (!ctx) return 0;
-    const t0 = ctx.currentTime + 0.05;
-    // Three-note airport style chime
-    [[784, 0], [988, 0.32], [1175, 0.64]].forEach(([f, d]) => {
-      const o = ctx.createOscillator(), g = ctx.createGain(), o2 = ctx.createOscillator(), g2 = ctx.createGain();
-      o.type = 'sine'; o.frequency.value = f; o2.type = 'sine'; o2.frequency.value = f * 2;
-      o.connect(g); o2.connect(g2); g.connect(ctx.destination); g2.connect(ctx.destination);
-      g.gain.setValueAtTime(0.0001, t0 + d); g.gain.exponentialRampToValueAtTime(0.35, t0 + d + 0.02);
-      g.gain.exponentialRampToValueAtTime(0.0001, t0 + d + 1.1);
-      g2.gain.setValueAtTime(0.0001, t0 + d); g2.gain.exponentialRampToValueAtTime(0.06, t0 + d + 0.02);
-      g2.gain.exponentialRampToValueAtTime(0.0001, t0 + d + 0.6);
-      o.start(t0 + d); o.stop(t0 + d + 1.2); o2.start(t0 + d); o2.stop(t0 + d + 0.7);
-    });
-    return 1500;
-  }
-  function say(text) {
-    return new Promise((resolve) => {
-      if (!VOICE_ON || !('speechSynthesis' in window)) return resolve();
-      const u = new SpeechSynthesisUtterance(text);
-      u.lang = arVoice ? arVoice.lang : 'ar-EG';
-      if (arVoice) u.voice = arVoice;
-      u.rate = 0.88; u.pitch = 1; u.volume = 1;
-      const done = () => resolve();
-      u.onend = done; u.onerror = done;
-      setTimeout(done, 9000); // safety net if the engine never reports back
-      speechSynthesis.speak(u);
-    });
-  }
+  const say = (text) => (VOICE_ON ? B.tvSay(text) : Promise.resolve());
   const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
   /* ---------------- announcement queue ---------------- */
@@ -112,10 +80,10 @@
       showCall(a);
       const started = Date.now();
       if (soundOn) {
-        await wait(chime());
+        await wait(B.tvChime());
         for (let i = 0; i < REPEAT; i++) { await say(a.speech); if (i < REPEAT - 1) await wait(700); }
       }
-      await wait(Math.max(0, 8000 - (Date.now() - started)));
+      await wait(Math.max(0, 6000 - (Date.now() - started)));
       $('#tvCall').classList.remove('show');
       await wait(450);
     }
@@ -130,6 +98,32 @@
     $('#tvCallSub').textContent = a.sub || '';
     const el = $('#tvCall');
     el.classList.remove('show'); void el.offsetWidth; el.classList.add('show');
+    focusCounter(a.counter);
+  }
+  // The called window gets the spotlight for a while after the overlay closes
+  let focusName = null, focusTimer = null;
+  function focusCounter(name) {
+    if (!name) return;
+    focusName = name;
+    clearTimeout(focusTimer);
+    focusTimer = setTimeout(() => { focusName = null; renderCounters(); }, 25000);
+    renderCounters();
+  }
+  function renderCounters() {
+    const names = (C.counters && C.counters.length ? C.counters : ['شباك 1']).slice();
+    arrivals.forEach((r) => { if (r.Counter && !names.includes(r.Counter)) names.push(r.Counter); });
+    const latest = {};
+    arrivals.filter((r) => r.CalledAt && r.Counter && r.Status !== 'Waiting')
+      .sort((a, b) => new Date(a.CalledAt) - new Date(b.CalledAt)).forEach((r) => { latest[r.Counter] = r; });
+    $('#tvCounters').style.setProperty('--n', Math.min(names.length, 6));
+    $('#tvCounters').innerHTML = names.map((n) => {
+      const r = latest[n];
+      return `<div class="tv-win ${n === focusName ? 'focus' : ''} ${r ? '' : 'idle'}">
+        <div class="tv-win-name">${esc(n)}</div>
+        <div class="tv-win-num">${r ? esc(r.Prefix + '-' + r.Number) : '—'}</div>
+        <div class="tv-win-sub">${r ? (r.Status === 'Called' ? 'يتفضل الآن' : 'تمت خدمته') : 'متاح'}</div>
+      </div>`;
+    }).join('');
   }
 
   /* ---------------- data ---------------- */
@@ -149,7 +143,7 @@
       B.q(B.db.from('PatientQueue').select('QueueID,QueueNumber,PatientID,Department,DoctorName,Status,CalledAt')
         .eq('VisitDate', B.today()).neq('Status', 'Finished').order('QueueNumber')),
       B.q(B.db.from('ArrivalTickets').select('ArrivalID,Prefix,Number,Counter,CalledAt,Status,VisitKind')
-        .eq('VisitDate', B.today()).in('Status', ['Waiting', 'Called']).order('ArrivalID')).catch(() => [])
+        .eq('VisitDate', B.today()).in('Status', ['Waiting', 'Called', 'Served']).order('ArrivalID')).catch(() => [])
     ]);
     await B.attachPatients(q, 'PatientID,FullName');
     queue = q; arrivals = a;
@@ -168,16 +162,17 @@
     const code = `${r.Prefix}-${r.Number}`;
     const place = r.Counter || 'الاستقبال';
     return { key: 'a' + r.ArrivalID + r.CalledAt, at: r.CalledAt, code, place, sub: (B.ARRIVAL_KINDS[r.VisitKind] || {}).label || '',
-      speech: `رقم ${LETTER[r.Prefix] || r.Prefix} ${r.Number}، تفضل إلى ${place}` };
+      counter: r.Counter || '', speech: B.callText('counter', { prefix: r.Prefix, number: r.Number, counter: place }) };
   }
   function queueItem(r) {
     const place = deptLabel(r.Department);
     return { key: 'q' + r.QueueID + r.CalledAt, at: r.CalledAt, code: String(r.QueueNumber), name: shortName(r.patient.FullName), place,
       sub: r.DoctorName ? 'د. ' + r.DoctorName : '',
-      speech: `رقم ${r.QueueNumber}، ${shortName(r.patient.FullName)}، تفضل إلى ${place}${r.DoctorName ? '، دكتور ' + r.DoctorName : ''}` };
+      speech: B.callText('clinic', { number: r.QueueNumber, name: shortName(r.patient.FullName), dept: place, doctor: r.DoctorName }) };
   }
 
   function render() {
+    renderCounters();
     // Most recent calls of any type (counters + clinics) within 30 minutes
     const calls = [
       ...arrivals.filter((r) => r.Status === 'Called' && r.CalledAt).map(arrivalItem),
@@ -221,7 +216,9 @@
   $('#btnSound').addEventListener('click', () => {
     if (soundOn) { soundOn = false; $('#btnSound').lastChild.textContent = 'تفعيل الصوت'; return; }
     enableSound();
-    enqueue({ key: 'test' + Date.now(), at: new Date().toISOString(), code: 'A-0', place: 'تجربة الصوت', sub: '', speech: 'تجربة النداء، رقم إيه صفر، تفضل إلى شباك واحد' });
+    const w = (C.counters || [])[0] || 'شباك 1';
+    enqueue({ key: 'test' + Date.now(), at: new Date().toISOString(), code: 'A-0', place: w, sub: 'تجربة الصوت', counter: w,
+      speech: B.callText('counter', { prefix: 'A', number: 0, counter: w }) });
   });
   $('#btnFull').addEventListener('click', () => {
     if (document.fullscreenElement) document.exitFullscreen(); else document.documentElement.requestFullscreen().catch(() => {});

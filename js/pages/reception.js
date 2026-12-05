@@ -791,4 +791,6 @@
   B.live('PatientQueue', () => loadToday().catch(() => {}), 30000);
   B.live('ArrivalTickets', () => loadArrivals(), 15000);
   B.live('Appointments', () => loadAppts().catch(() => {}), 60000);
+  const openId = +new URLSearchParams(location.search).get('patient');
+  if (openId) { B.run(null, () => openPatient(openId)); history.replaceState(null, '', location.pathname); }
 })();

@@ -15,6 +15,7 @@
     B.$$('[data-pane]').forEach((p) => (p.hidden = p.dataset.pane !== tab));
     if (tab === 'audit') B.run(null, loadAudit);
     if (tab === 'monitor') B.run(null, loadMonitor);
+    if (tab === 'patients' && !ptLoaded) { ptLoaded = true; B.run(null, loadPatients); }
     if (tab === 'reports' && !reportLoaded) { reportLoaded = true; B.run(null, loadReport); }
     history.replaceState(null, '', '#' + tab);
   }
@@ -25,17 +26,38 @@
   // ------------------------------------------------------------------
   async function loadStats() {
     const today = B.today();
-    const [q, visits, patients] = await Promise.all([
+    const from = new Date(Date.now() - 13 * 864e5).toLocaleDateString('en-CA', { timeZone: C.timeZone });
+    const [q, visits, patients, trend] = await Promise.all([
       B.q(B.db.from('PatientQueue').select('Price,Status').eq('VisitDate', today)),
       B.q(B.db.from('Visits').select('VisitID', { count: 'exact', head: true }).eq('VisitDate', today)),
-      B.q(B.db.from('Patients').select('PatientID', { count: 'exact', head: true }).eq('IsArchived', false))
+      B.q(B.db.from('Patients').select('PatientID', { count: 'exact', head: true }).eq('IsArchived', false)),
+      B.q(B.db.from('PatientQueue').select('VisitDate').gte('VisitDate', from).lte('VisitDate', today).limit(20000)).catch(() => [])
     ]);
     const revenue = q.reduce((s, r) => s + Number(r.Price || 0), 0);
-    $('#adminStats').innerHTML = [
-      ['ticket', q.length, 'تذاكر اليوم'], ['stethoscope', visits, 'كشوفات محفوظة اليوم'],
-      ['receipt', B.money(revenue), 'رسوم اليوم'], ['users', Number(patients).toLocaleString('en-US'), 'ملف مريض']
-    ].map(([i, v, l]) => `<div class="stat"><span class="avatar">${B.icon(i)}</span><div><div class="s-val">${esc(v)}</div><div class="s-lbl">${l}</div></div></div>`).join('');
+    const waiting = q.filter((r) => r.Status !== 'Finished').length;
+    const kpi = (icon, val, lbl, accent) => `<div class="adm-kpi ${accent ? 'accent' : ''}"><div class="adm-kpi-val">${esc(val)}</div><div class="adm-kpi-lbl">${B.icon(icon)}${lbl}</div></div>`;
+    $('#adminStats').innerHTML = kpi('ticket', q.length, 'تذاكر النهارده', true) + kpi('clock', waiting, 'منتظرين دلوقتي')
+      + kpi('stethoscope', visits, 'كشوفات محفوظة') + kpi('receipt', B.money(revenue), 'رسوم النهارده')
+      + kpi('users', Number(patients).toLocaleString('en-US'), 'ملف مريض');
+
+    // 14-day bars
+    const days = [];
+    for (let i = 13; i >= 0; i--) days.push(new Date(Date.now() - i * 864e5).toLocaleDateString('en-CA', { timeZone: C.timeZone }));
+    const counts = days.map((d) => trend.filter((r) => r.VisitDate === d).length);
+    const max = Math.max(1, ...counts);
+    $('#admBars').innerHTML = counts.map((c, i) => `<div class="adm-bar ${i === 13 ? 'today' : ''}" style="height:${Math.max(4, (c / max) * 100)}%" title="${days[i]}: ${c}">${c ? `<span>${c}</span>` : ''}</div>`).join('');
+    $('#admBars').insertAdjacentHTML('afterend', '');
+    let lab = $('#admBarDays');
+    if (!lab) { $('#admBars').insertAdjacentHTML('afterend', '<div class="adm-bar-days" id="admBarDays"></div>'); lab = $('#admBarDays'); }
+    lab.innerHTML = days.map((d, i) => `<span>${i === 13 ? 'النهارده' : new Date(d + 'T12:00:00').toLocaleDateString('ar-EG-u-nu-latn', { day: 'numeric' })}</span>`).join('');
+    $('#admTrendTotal').textContent = `${counts.reduce((a, b) => a + b, 0)} تذكرة`;
   }
+  (function hello() {
+    const h = +new Date().toLocaleTimeString('en-GB', { timeZone: C.timeZone, hour: '2-digit', hour12: false });
+    $('#admHello').textContent = `${h < 12 ? 'صباح الخير' : 'مساء الخير'}، ${(() => { const w = String(me.FullName || '').trim().split(/\s+/); return /^(د\.?|دكتور|د)$/.test(w[0]) ? 'د. ' + (w[1] || '') : w[0]; })()}`;
+    $('#admDate').textContent = `${new Date().toLocaleDateString('ar-EG-u-nu-latn', { timeZone: C.timeZone, weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })} • ${C.clinicName}`;
+  })();
+
 
   // ------------------------------------------------------------------
   // Services
@@ -367,6 +389,83 @@
   });
 
   // ------------------------------------------------------------------
+  // Patients registry: every file, old and new
+  // ------------------------------------------------------------------
+  const PT_PAGE = 50;
+  let ptLoaded = false, ptPage = 0, ptTotal = 0;
+  function ptQuery(cols, opts) {
+    let q = B.db.from('Patients').select(cols, opts);
+    const st = $('#ptState').value;
+    if (st === 'active') q = q.eq('IsArchived', false); else if (st === 'archived') q = q.eq('IsArchived', true);
+    if ($('#ptIns').value) q = q.eq('InsuranceType', $('#ptIns').value);
+    const term = $('#ptSearch').value.trim().replace(/[%,()]/g, ' ').trim();
+    if (term) {
+      if (/^\d+$/.test(term)) {
+        q = term.length >= 7 ? q.or(`Mobile1.ilike.%${term}%,NationalID.ilike.%${term}%`) : q.or(`PatientID.eq.${term},Mobile1.ilike.%${term}%,FileNumber.eq.${term}`);
+      } else {
+        term.split(/\s+/).forEach((w) => { q = q.ilike('FullName', `%${w}%`); });
+      }
+    }
+    const sort = $('#ptSort').value;
+    if (sort === 'name') q = q.order('FullName');
+    else if (sort === 'id') q = q.order('PatientID');
+    else q = q.order('PatientID', { ascending: sort === 'old' });
+    return q;
+  }
+  async function loadPatients() {
+    const from = ptPage * PT_PAGE;
+    const { data, count, error } = await ptQuery('PatientID,FileNumber,FullName,Mobile1,Age,Gender,InsuranceType,InsuranceCompany,CreatedDate,IsArchived', { count: 'exact' })
+      .range(from, from + PT_PAGE - 1);
+    if (error) throw error;
+    ptTotal = count || 0;
+    const rows = data || [];
+    // last visit per patient on this page
+    const last = {};
+    if (rows.length) {
+      const ids = rows.map((r) => r.PatientID);
+      const q = await B.q(B.db.from('PatientQueue').select('PatientID,VisitDate,ArrivedTime').in('PatientID', ids).order('ArrivedTime', { ascending: false }).limit(1000)).catch(() => []);
+      q.forEach((r) => { if (!last[r.PatientID]) last[r.PatientID] = r.VisitDate || r.ArrivedTime; });
+    }
+    $('#ptCount').textContent = ptTotal.toLocaleString('en-US');
+    $('#ptRange').textContent = ptTotal ? `عرض ${from + 1}–${from + rows.length} من ${ptTotal.toLocaleString('en-US')} ملف` : '';
+    $('#ptPrev').disabled = ptPage === 0;
+    $('#ptNext').disabled = from + rows.length >= ptTotal;
+    $('#ptTable tbody').innerHTML = rows.length ? rows.map((r) => `<tr>
+      <td data-label="الملف"><b class="ltr">${r.PatientID}</b>${r.FileNumber && String(r.FileNumber) !== String(r.PatientID) ? `<div class="small muted ltr">${esc(r.FileNumber)}</div>` : ''}</td>
+      <td data-label="الاسم"><span class="strong">${esc(r.FullName)}</span>${r.IsArchived ? ' <span class="chip">مؤرشف</span>' : ''}</td>
+      <td data-label="الموبايل"><span class="ltr">${esc(r.Mobile1 || '—')}</span></td>
+      <td data-label="السن">${esc(r.Age || '—')}${r.Gender ? ' <span class="muted small">' + esc(r.Gender) + '</span>' : ''}</td>
+      <td data-label="الحساب">${r.InsuranceType === 'تأمين' ? `<span class="chip chip-amber">${esc(r.InsuranceCompany || 'تأمين')}</span>` : '<span class="chip">نقدي</span>'}</td>
+      <td data-label="تاريخ الفتح">${r.CreatedDate ? B.fmtDate(r.CreatedDate) : '—'}</td>
+      <td data-label="آخر زيارة">${last[r.PatientID] ? B.fmtDate(last[r.PatientID]) : '<span class="muted">—</span>'}</td>
+      <td class="actions"><a class="btn btn-sm" href="reception.html?patient=${r.PatientID}">${B.icon('user')}فتح الملف</a></td></tr>`).join('')
+      : `<tr><td colspan="8" class="muted" style="text-align:center;padding:24px">مفيش ملفات بالبحث ده. جرّب "الكل" بدل "الملفات الفعّالة".</td></tr>`;
+  }
+  let ptT = null;
+  $('#ptFilter').addEventListener('input', () => { clearTimeout(ptT); ptT = setTimeout(() => { ptPage = 0; B.run(null, loadPatients); }, 300); });
+  $('#ptFilter').addEventListener('submit', (e) => { e.preventDefault(); ptPage = 0; B.run(null, loadPatients); });
+  $('#ptPrev').addEventListener('click', () => { if (ptPage > 0) { ptPage--; B.run(null, loadPatients); } });
+  $('#ptNext').addEventListener('click', () => { ptPage++; B.run(null, loadPatients); });
+  $('#ptExport').addEventListener('click', (e) => B.run(e.currentTarget, async () => {
+    const rows = [];
+    for (let from = 0; from < 50000; from += 1000) {
+      const { data, error } = await ptQuery('PatientID,FileNumber,FullName,Mobile1,NationalID,Age,Gender,City,District,InsuranceType,InsuranceCompany,CreatedDate')
+        .range(from, from + 999);
+      if (error) throw error;
+      rows.push(...data);
+      if (data.length < 1000) break;
+    }
+    const head = ['رقم الملف', 'رقم قديم', 'الاسم', 'الموبايل', 'الرقم القومي', 'السن', 'النوع', 'المحافظة', 'الحي', 'الحساب', 'شركة التأمين', 'تاريخ الفتح'];
+    const cell = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+    const csv = '\ufeff' + [head.map(cell).join(','), ...rows.map((r) => [r.PatientID, r.FileNumber, r.FullName, r.Mobile1, r.NationalID, r.Age, r.Gender, r.City, r.District, r.InsuranceType, r.InsuranceCompany, r.CreatedDate ? String(r.CreatedDate).slice(0, 10) : ''].map(cell).join(','))].join('\r\n');
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
+    a.download = `patients-${B.today()}.csv`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 3000);
+  }, 'تم تصدير ملف المرضى'));
+
+  // ------------------------------------------------------------------
   // Doctors monitor: what is in front of every doctor right now
   // ------------------------------------------------------------------
   async function loadMonitor() {
@@ -435,7 +534,12 @@
     ['#0E7C86', '#0B2239', 'تركواز وكحلي'], ['#2563A8', '#0F1F3A', 'أزرق طبي'], ['#1F8A52', '#0E2A20', 'أخضر'],
     ['#7A2E4A', '#2A0F1C', 'نبيتي'], ['#B26B00', '#2B1D0A', 'ذهبي'], ['#5B3FA0', '#1B1238', 'بنفسجي هادئ']
   ];
-  let brandLogo = '', brandTheme = 'light';
+  let brandLogo = '', brandTheme = 'light', counterList = [];
+  function renderCounterList() {
+    $('#bCounterList').innerHTML = counterList.length ? counterList.map((n, i) => `<span class="chip" style="font-size:14px;padding:6px 12px">${esc(n)}
+      <button type="button" class="btn-icon" data-del-counter="${i}" aria-label="حذف ${esc(n)}" style="width:22px;height:22px;min-height:0">${B.icon('x')}</button></span>`).join('')
+      : '<span class="muted small">لا توجد شبابيك، أضف شباك واحد على الأقل.</span>';
+  }
   function initBrand() {
     $('#bDepts').innerHTML = C.departments.map((d, i) =>
       `<div class="field"><label for="bDept${i}">اسم قسم: ${esc(B.DEFAULTS.deptLabels[d.id] || d.id)}</label><input class="input" id="bDept${i}" data-dept="${esc(d.id)}"></div>`).join('');
@@ -451,7 +555,10 @@
     set('bPhone', c.phone); set('bAddress', c.address); set('bFooter', c.ticketFooter); set('bDev', c.developer);
     set('bPrimary', c.primaryColor); set('bPrimaryHex', c.primaryColor); set('bSidebar', c.sidebarColor); set('bSidebarHex', c.sidebarColor);
     set('bSlotStart', c.slotStart); set('bSlotEnd', c.slotEnd); set('bSlotStep', c.slotStep); set('bCurrency', c.currency);
-    set('bCounters', (c.counters || []).join('، '));
+    counterList = (c.counters || []).slice(); renderCounterList();
+    set('bCounterText', c.tvCounterText || B.DEFAULTS.tvCounterText); set('bClinicText', c.tvClinicText || B.DEFAULTS.tvClinicText);
+    set('bTvRate', c.tvRate || 0.9); set('bTvPitch', c.tvPitch || 1); set('bTvChime', c.tvChime || 'airport');
+    $('#bTvRateVal').textContent = c.tvRate || 0.9; $('#bTvPitchVal').textContent = c.tvPitch || 1;
     set('bDilDefault', (c.dilationMinutes || {}).default); set('bDilCyclo', (c.dilationMinutes || {}).cyclo);
     B.$$('#bDepts input').forEach((i) => {
       const d = C.departments.find((x) => x.id === i.dataset.dept);
@@ -481,7 +588,9 @@
       primaryColor: hex(v('bPrimaryHex'), B.DEFAULTS.primaryColor), sidebarColor: hex(v('bSidebarHex'), B.DEFAULTS.sidebarColor),
       slotStart: v('bSlotStart') || '16:00', slotEnd: v('bSlotEnd') || '22:00', slotStep: Math.max(5, +v('bSlotStep') || 20),
       currency: v('bCurrency') || 'ج.م',
-      counters: v('bCounters').split(/[,،]/).map((x) => x.trim()).filter(Boolean),
+      counters: counterList.length ? counterList.slice() : ['شباك 1'],
+      tvCounterText: v('bCounterText') || B.DEFAULTS.tvCounterText, tvClinicText: v('bClinicText') || B.DEFAULTS.tvClinicText,
+      tvRate: +v('bTvRate') || 0.9, tvPitch: +v('bTvPitch') || 1, tvChime: v('bTvChime') || 'airport',
       dilationMinutes: { default: Math.max(1, +v('bDilDefault') || 15), cyclo: Math.max(1, +v('bDilCyclo') || 45) },
       deptLabels,
       theme: brandTheme,
@@ -492,6 +601,33 @@
       ticketWidth: +v('bTicketWidth') === 58 ? 58 : 80, ticketNote: v('bTicketNote'), ticketShowLogo: $('#bTicketLogo').checked
     };
   }
+  $('#bCounterList').addEventListener('click', async (e) => {
+    const b = e.target.closest('[data-del-counter]'); if (!b) return;
+    const n = counterList[+b.dataset.delCounter];
+    if (!(await B.confirm(`حذف "${n}"؟ (اضغط حفظ هوية المركز بعدها)`, { danger: true, okText: 'حذف' }))) return;
+    counterList.splice(+b.dataset.delCounter, 1); renderCounterList();
+  });
+  const addCounter = () => {
+    const n = $('#bCounterNew').value.trim();
+    if (!n) return;
+    if (counterList.includes(n)) { B.toast('الشباك ده موجود بالفعل', 'warn'); return; }
+    counterList.push(n); $('#bCounterNew').value = ''; renderCounterList();
+    B.toast(`تمت إضافة "${n}" — اضغط حفظ هوية المركز`, 'info');
+  };
+  $('#bCounterAdd').addEventListener('click', addCounter);
+  $('#bCounterNew').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); addCounter(); } });
+  ['bTvRate', 'bTvPitch'].forEach((id) => $('#' + id).addEventListener('input', () => { $('#' + id + 'Val').textContent = $('#' + id).value; }));
+  $('#bTestCall').addEventListener('click', async () => {
+    let d; try { d = collectBrand(); } catch (e) { B.toast(e.message, 'warn'); return; }
+    B.tvAudio();
+    const w = (d.counters || [])[0] || 'شباك 1';
+    await new Promise((r) => setTimeout(r, B.tvChime(d.tvChime)));
+    if (d.tvVoice === false) return;
+    if (!B.tvVoices().length) B.toast('الجهاز ده مفيهوش صوت عربي — جرّب من Microsoft Edge', 'warn');
+    await B.tvSay(B.callText('counter', { prefix: 'A', number: 12, counter: w }, d), d);
+    await new Promise((r) => setTimeout(r, 500));
+    await B.tvSay(B.callText('clinic', { number: 7, name: 'محمد أحمد', dept: 'عيادة الكشف', doctor: 'سارة منير' }, d), d);
+  });
   $('#bTheme').addEventListener('click', (e) => {
     const b = e.target.closest('[data-theme-opt]'); if (!b) return;
     brandTheme = b.dataset.themeOpt;
@@ -597,8 +733,8 @@
   B.$$('[data-reset]').forEach((b) => b.addEventListener('click', () => ({ srv: resetSrv, med: resetMed, user: resetUser, ins: resetIns })[b.dataset.reset]()));
   resetSrv(); resetUser();
   const initial = location.hash.slice(1);
-  const tabs = ['monitor', 'services', 'meds', 'users', 'insurance', 'merge', 'reports', 'audit'].concat(me.IsSuperAdmin ? ['brand'] : []);
+  const tabs = ['monitor', 'patients', 'services', 'meds', 'users', 'insurance', 'merge', 'reports', 'audit'].concat(me.IsSuperAdmin ? ['brand'] : []);
   if (me.IsSuperAdmin) { $('#tabBrand').hidden = false; initBrand(); }
-  switchTab(tabs.includes(initial) ? initial : 'services');
+  switchTab(tabs.includes(initial) ? initial : 'monitor');
   await Promise.all([loadStats, loadServices, loadMeds, loadUsers, loadIns].map((f) => B.run(null, f)));
 })();

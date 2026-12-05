@@ -22,6 +22,14 @@ as $$
   )
 $$;
 
+-- Report templates (scans / laser / surgery reports) for doctors
+do $$ begin
+  if to_regclass('public."DoctorTemplates"') is not null then
+    alter table public."DoctorTemplates" drop constraint if exists "DoctorTemplates_Kind_check";
+    alter table public."DoctorTemplates" add constraint "DoctorTemplates_Kind_check" check ("Kind" in ('rx', 'exam', 'report'));
+  end if;
+end $$;
+
 -- refresh PostgREST so the app sees the change immediately
 notify pgrst, 'reload schema';
 

@@ -66,6 +66,7 @@
     maximize: '<path d="M8 3H5a2 2 0 0 0-2 2v3"/><path d="M21 8V5a2 2 0 0 0-2-2h-3"/><path d="M3 16v3a2 2 0 0 0 2 2h3"/><path d="M16 21h3a2 2 0 0 0 2-2v-3"/>',
     archive: '<rect width="20" height="5" x="2" y="3" rx="1"/><path d="M4 8v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8"/><path d="M10 12h4"/>',
     image: '<rect width="18" height="18" x="3" y="3" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.09-3.09a2 2 0 0 0-2.82 0L6 21"/>',
+    'arrow-right': '<path d="m12 5 7 7-7 7"/><path d="M5 12h14"/>',
     'arrow-left': '<path d="m12 19-7-7 7-7"/><path d="M19 12H5"/>',
     smartphone: '<rect width="14" height="20" x="5" y="2" rx="2"/><path d="M12 18h.01"/>',
     wifi_off: '<path d="M12 20h.01"/><path d="M8.5 16.43a5 5 0 0 1 7 0"/><path d="M2 2l20 20"/><path d="M5 12.86a10 10 0 0 1 5.17-2.69"/><path d="M19 12.86a10 10 0 0 0-2-1.41"/>'
@@ -208,7 +209,7 @@
   // ------------------------------------------------------------------
   const BRAND_KEYS = ['clinicName', 'clinicNameEn', 'systemName', 'systemNameEn', 'developer', 'phone', 'address',
     'ticketFooter', 'logo', 'primaryColor', 'sidebarColor', 'currency', 'slotStart', 'slotEnd', 'slotStep', 'counters',
-    'dilationMinutes', 'deptLabels', 'theme', 'tvRepeat', 'tvVoice', 'tvTicker',
+    'dilationMinutes', 'deptLabels', 'theme', 'tvRepeat', 'tvVoice', 'tvTicker', 'tvRate', 'tvPitch', 'tvChime', 'tvCounterText', 'tvClinicText',
     'printPaper', 'printShowLogo', 'printHeaderLine', 'printFooter', 'printSignature', 'printPreprinted', 'printTopSpace',
     'ticketWidth', 'ticketShowLogo', 'ticketNote'];
   const DEFAULT_LABELS = Object.fromEntries(C.departments.map((d) => [d.id, d.label]));
@@ -490,6 +491,10 @@
     .lh .doc-en { font-size: 11px; color: #5E6F80; letter-spacing: .04em; }
     .meta { display: grid; grid-template-columns: repeat(2, 1fr); gap: 4px 20px; padding: 10px 14px; background: #F3F6F8; border-radius: 8px; margin-bottom: 14px; }
     .meta b { color: #5E6F80; font-weight: 600; }
+    table.rhead { margin: 0 0 14px; border: 1.5px solid var(--p-ink); }
+    table.rhead td { text-align: start; width: 50%; padding: 6px 10px; border: 1px solid #DCE4EA; }
+    table.rhead td b { display: inline-block; min-width: 108px; color: #5E6F80; font-weight: 600; }
+    table.rhead td span { font-weight: 700; color: #13263A; }
     .box { border: 1px solid #DCE4EA; border-radius: 8px; padding: 12px 14px; margin-bottom: 12px; }
     .box h4 { margin: 0 0 6px; font-size: 13px; color: var(--p-accent); }
     .pre { white-space: pre-wrap; }
@@ -643,6 +648,75 @@
   // ------------------------------------------------------------------
   // Screens, permissions and the app shell
   // ------------------------------------------------------------------
+  // ------------------------------------------------------------------
+  // Waiting-room calls: text, voice and chime (shared by the TV and the settings test)
+  // ------------------------------------------------------------------
+  const TV_LETTER = { A: 'إيه', B: 'بي', F: 'إف', S: 'إس', R: 'آر' };
+  B.callText = function (kind, d, cfg) {
+    cfg = cfg || C;
+    const tpl = kind === 'counter' ? (cfg.tvCounterText || 'رقم {الرقم}، تفضل إلى {الشباك}') : (cfg.tvClinicText || 'رقم {الرقم}، تفضل إلى {القسم}');
+    const num = kind === 'counter' ? `${TV_LETTER[d.prefix] || d.prefix || ''} ${d.number}`.trim() : String(d.number);
+    const map = { 'الرقم': num, 'الشباك': d.counter || 'الاستقبال', 'الاسم': d.name || '', 'القسم': d.dept || '', 'الطبيب': d.doctor ? 'دكتور ' + d.doctor : '' };
+    return tpl.replace(/\{([^}]+)\}/g, (m, k) => (k.trim() in map ? map[k.trim()] : m))
+      .replace(/[،,]\s*(?=[،,]|$)/g, '').replace(/\s{2,}/g, ' ').trim();
+  };
+  B.tvVoices = function () {
+    if (!('speechSynthesis' in window)) return [];
+    return speechSynthesis.getVoices().filter((v) => /^ar/i.test(v.lang));
+  };
+  B.tvPickVoice = function () {
+    const vs = B.tvVoices();
+    const saved = localStorage.getItem('begol-tv-voice');
+    return vs.find((v) => v.name === saved)
+      || vs.find((v) => /natural|online/i.test(v.name) && /EG/i.test(v.lang))
+      || vs.find((v) => /natural|online/i.test(v.name))
+      || vs.find((v) => /EG/i.test(v.lang)) || vs[0] || null;
+  };
+  B.tvSay = function (text, cfg) {
+    cfg = cfg || C;
+    return new Promise((resolve) => {
+      if (!('speechSynthesis' in window) || !text) return resolve();
+      const u = new SpeechSynthesisUtterance(text);
+      const v = B.tvPickVoice();
+      u.lang = v ? v.lang : 'ar-EG';
+      if (v) u.voice = v;
+      u.rate = Math.min(1.5, Math.max(0.5, +cfg.tvRate || 0.9));
+      u.pitch = Math.min(1.5, Math.max(0.5, +cfg.tvPitch || 1));
+      const done = () => resolve();
+      u.onend = done; u.onerror = done;
+      setTimeout(done, 12000);
+      speechSynthesis.speak(u);
+    });
+  };
+  let tvCtx = null;
+  B.tvAudio = function () {
+    try {
+      tvCtx = tvCtx || new (window.AudioContext || window.webkitAudioContext)();
+      if (tvCtx.state === 'suspended') tvCtx.resume();
+    } catch (e) { tvCtx = null; }
+    return tvCtx;
+  };
+  /** Plays the chosen chime and returns how long it lasts (ms). */
+  B.tvChime = function (style) {
+    const ctx = tvCtx;
+    style = style || C.tvChime || 'airport';
+    if (!ctx || style === 'none') return 0;
+    const t0 = ctx.currentTime + 0.05;
+    const notes = {
+      airport: [[784, 0, 1.1], [988, 0.32, 1.1], [1175, 0.64, 1.3]],
+      ding: [[1319, 0, 0.9], [1047, 0.45, 1.4]],
+      bell: [[880, 0, 2.2], [1760, 0, 1.2], [2637, 0, 0.6]]
+    }[style] || [];
+    notes.forEach(([f, d, len]) => {
+      const o = ctx.createOscillator(), g = ctx.createGain();
+      o.type = 'sine'; o.frequency.value = f; o.connect(g); g.connect(ctx.destination);
+      g.gain.setValueAtTime(0.0001, t0 + d); g.gain.exponentialRampToValueAtTime(style === 'bell' ? 0.22 : 0.35, t0 + d + 0.02);
+      g.gain.exponentialRampToValueAtTime(0.0001, t0 + d + len);
+      o.start(t0 + d); o.stop(t0 + d + len + 0.05);
+    });
+    return { airport: 1500, ding: 1500, bell: 1800 }[style] || 0;
+  };
+
   B.SCREENS = [
     { id: 'reception',  href: 'reception.html',  label: 'الاستقبال',     icon: 'users' },
     { id: 'doctor',     href: 'doctor.html',     label: 'العيادة',        icon: 'stethoscope' },
