@@ -685,7 +685,7 @@
 
   function roleLabel(r) {
     return ({ Admin: 'مدير النظام', Consultant: 'استشاري', Specialist: 'أخصائي', Resident: 'طبيب نائب',
-              Reception: 'الاستقبال', CallCenter: 'الكول سنتر', Dilation: 'التمريض', Kiosk: 'جهاز الأرقام' })[r] || r || 'موظف';
+              Reception: 'الاستقبال', CallCenter: 'الكول سنتر', CallCenterSupervisor: 'مشرف الكول سنتر', Dilation: 'التمريض', Kiosk: 'جهاز الأرقام' })[r] || r || 'موظف';
   }
   B.roleLabel = roleLabel;
 

@@ -4,7 +4,36 @@
   const me = await B.boot('callcenter');
   const C = B.config;
   const $ = B.$, esc = B.esc;
-  const state = { patientId: null, slot: null, booked: [], dayAppts: [] };
+  const state = { patientId: null, slot: null, booked: [], dayAppts: [], weekly: [], daySchedules: [] };
+  // Supervisor (or admin) plans clinic hours; agents only book
+  const supervisor = !!(me.IsAdmin || B.can('callcenter_admin'));
+  $('#btnSchedule').hidden = !supervisor;
+  const DAYS = ['الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت'];
+  const hhmm = (t) => (t ? String(t).slice(0, 5) : '');
+  async function loadWeekly() {
+    try { state.weekly = await B.q(B.db.from('DoctorWeeklySchedules').select('*').eq('IsActive', true)); }
+    catch (e) { state.weekly = []; }
+  }
+  /** The clinic that applies to a doctor on a date: day override first, then the weekly template. */
+  function effective(doctor, day) {
+    if (!doctor || !day) return null;
+    const wd = new Date(day + 'T12:00:00').getDay();
+    const w = state.weekly.find((x) => x.DoctorName === doctor && x.Weekday === wd);
+    const d = state.daySchedules.find((x) => x.DoctorName === doctor);
+    if (!w && !d) return null;
+    const start = hhmm((d && d.StartTime) || (w && w.StartTime)) || C.slotStart;
+    const end = hhmm((d && d.EndTime) || (w && w.EndTime)) || C.slotEnd;
+    const step = (d && d.SlotMinutes) || (w && w.SlotMinutes) || C.slotStep;
+    const maxNew = d ? d.MaxNewConsultations : w.MaxNewConsultations;
+    const maxFol = d ? d.MaxFollowups : w.MaxFollowups;
+    return {
+      source: d ? 'day' : 'week', Department: (d && d.Department) || (w && w.Department) || 'عيادة الكشف',
+      Specialty: (d && d.Specialty) || (w && w.Specialty) || '', start, end, step,
+      capacity: Number(maxNew || 0) + Number(maxFol || 0) || null, maxNew, maxFol,
+      MaxScansOrLaser: d ? d.MaxScansOrLaser : null, locked: !!(d && d.IsLocked),
+      slots: window.BEGOL_SLOTS({ slotStart: start, slotEnd: end, slotStep: step })
+    };
+  }
 
   $('#callDate').value = B.today();
   $('#callDate').min = B.today();
@@ -77,7 +106,7 @@
       B.q(B.db.from('DoctorDailySchedules').select('*').eq('ScheduleDate', day))
     ]);
     state.daySchedules = schAll || [];
-    state.schedule = doctor ? state.daySchedules.find((x) => x.DoctorName === doctor) || null : null;
+    state.schedule = effective(doctor, day);
     state.dayAppts = all;
     renderOverview(day);
     state.booked = doctor ? all.filter((a) => a.DoctorName === doctor) : [];
@@ -96,8 +125,27 @@
     }
     const nowHHMM = new Intl.DateTimeFormat('en-GB', { timeZone: C.timeZone, hour: '2-digit', minute: '2-digit', hour12: false }).format(new Date());
     const isToday = day === B.today();
+    const sc = state.schedule;
+    const info = $('#scheduleInfo');
+    info.hidden = false;
+    if (!sc && !supervisor) {
+      grid.innerHTML = `<div class="empty" style="grid-column:1/-1">${B.icon('calendar')}<div class="e-title">د. ${esc(doctor)} ليس لديه عيادة في هذا اليوم</div><p>اختر يوماً آخر أو طبيباً آخر. جداول العيادات يحددها مشرف الكول سنتر.</p></div>`;
+      info.hidden = true;
+      $('#capacity').textContent = '—';
+      return;
+    }
+    if (sc && sc.locked) {
+      grid.innerHTML = `<div class="empty" style="grid-column:1/-1">${B.icon('alert')}<div class="e-title">الحجز موقوف لـ د. ${esc(doctor)} في هذا اليوم</div></div>`;
+      info.className = 'callout danger'; info.innerHTML = `${B.icon('alert')} الطبيب غير متاح أو الحجز موقوف في هذا اليوم.`;
+      $('#capacity').textContent = '—';
+      return;
+    }
+    const slots = sc ? sc.slots : C.appointmentSlots;
+    // keep bookings made outside the hours visible
+    const extra = state.booked.map((a) => a.TimeSlot).filter((t) => t && !slots.includes(t));
+    const all = [...new Set([...slots, ...extra])].sort();
     let free = 0;
-    grid.innerHTML = C.appointmentSlots.map((t) => {
+    grid.innerHTML = all.map((t) => {
       const b = state.booked.find((a) => a.TimeSlot === t);
       const past = isToday && t <= nowHHMM;
       if (!b && !past) free++;
@@ -105,28 +153,29 @@
         : past ? `<div class="slot booked"><span class="slot-time num">${B.fmtSlot(t)}</span><span class="chip">انتهى</span></div>`
         : `<button type="button" class="slot ${state.slot === t ? 'selected' : ''}" data-slot="${t}"><span class="slot-time num">${B.fmtSlot(t)}</span><span class="chip chip-green">متاح</span></button>`;
     }).join('');
-    const sc = state.schedule;
-    state.capacity = sc ? Number(sc.MaxNewConsultations || 0) + Number(sc.MaxFollowups || 0) : 25;
+    state.capacity = sc && sc.capacity ? sc.capacity : 25;
     $('#capacity').textContent = `الحجوزات ${state.booked.length} / ${state.capacity} • ${free} ميعاد متاح`;
-    const info = $('#scheduleInfo');
-    info.hidden = false;
-    if (!sc) { info.className = 'callout'; info.innerHTML = `${B.icon('info')} لا توجد جدولة لهذا الطبيب في هذا اليوم، والسعة الافتراضية 25 حالة. اضغط "جدولة عيادة طبيب" لتحديدها.`; }
-    else if (sc.IsLocked) { info.className = 'callout danger'; info.innerHTML = `${B.icon('alert')} الحجز موقوف لهذا الطبيب في هذا اليوم.`; }
-    else { info.className = 'callout info'; info.innerHTML = `${B.icon('calendar')} ${esc(sc.Department)}${sc.Specialty ? ' — ' + esc(sc.Specialty) : ''} • كشف جديد <b class="num">${sc.MaxNewConsultations ?? 0}</b> • استشارات <b class="num">${sc.MaxFollowups ?? 0}</b> • فحوصات/ليزر <b class="num">${sc.MaxScansOrLaser ?? 0}</b>`; }
+    if (!sc) { info.className = 'callout warn'; info.innerHTML = `${B.icon('info')} لا توجد عيادة مسجلة لهذا الطبيب في هذا اليوم — المواعيد المعروضة هي المواعيد العامة. اضغط "جداول العيادات" لتحديد أيام ومواعيد الطبيب.`; }
+    else {
+      info.className = 'callout info';
+      info.innerHTML = `${B.icon('calendar')} ${esc(sc.Department)}${sc.Specialty ? ' — ' + esc(sc.Specialty) : ''} • من <b class="num">${B.fmtSlot(sc.start)}</b> إلى <b class="num">${B.fmtSlot(sc.end)}</b> كل ${sc.step} دقيقة
+        • كشف جديد <b class="num">${sc.maxNew ?? 0}</b> • استشارات <b class="num">${sc.maxFol ?? 0}</b>${sc.source === 'day' ? ' <span class="chip chip-amber">تعديل خاص بهذا اليوم</span>' : ''}`;
+    }
   }
 
   function renderOverview(day) {
     $('#dayTitle').innerHTML = `${B.icon('calendar')}${new Date(day + 'T12:00:00').toLocaleDateString('ar-EG-u-nu-latn', { weekday: 'long', day: 'numeric', month: 'long' })}`;
     const cur = $('#callDoctor').value;
-    $('#docsOverview').innerHTML = doctors.length ? doctors.map((d) => {
-      const sc = state.daySchedules.find((x) => x.DoctorName === d.FullName);
+    const list = doctors.map((d) => ({ d, sc: effective(d.FullName, day) }))
+      .sort((a, b) => (b.sc && !b.sc.locked ? 1 : 0) - (a.sc && !a.sc.locked ? 1 : 0));
+    $('#docsOverview').innerHTML = doctors.length ? list.map(({ d, sc }) => {
       const n = state.dayAppts.filter((a) => a.DoctorName === d.FullName).length;
-      const cap = sc ? Number(sc.MaxNewConsultations || 0) + Number(sc.MaxFollowups || 0) : null;
+      const cap = sc ? sc.capacity : null;
       const pct = cap ? Math.min(100, Math.round((n / cap) * 100)) : 0;
-      return `<button type="button" class="slot ${d.FullName === cur ? 'selected' : ''}" data-doc="${esc(d.FullName)}" style="align-items:stretch;text-align:start">
+      return `<button type="button" class="slot ${d.FullName === cur ? 'selected' : ''}" data-doc="${esc(d.FullName)}" style="align-items:stretch;text-align:start;${sc && !sc.locked ? '' : 'opacity:.6'}">
         <span class="strong" style="font-size:15px">د. ${esc(d.FullName)}</span>
-        <span class="small muted">${sc ? esc(sc.Specialty || sc.Department) : 'لا توجد جدولة'}</span>
-        ${sc && sc.IsLocked ? '<span class="chip chip-red">الحجز موقوف</span>'
+        <span class="small muted">${sc ? `من ${B.fmtSlot(sc.start)} إلى ${B.fmtSlot(sc.end)}${sc.Specialty ? ' • ' + esc(sc.Specialty) : ''}` : 'لا توجد عيادة اليوم'}</span>
+        ${sc && sc.locked ? '<span class="chip chip-red">غير متاح</span>'
           : `<span class="row between small"><span>محجوز <b class="num">${n}</b>${cap ? ` / <span class="num">${cap}</span>` : ''}</span></span>
              ${cap ? `<span class="progress"><span style="width:${pct}%;background:${pct >= 100 ? 'var(--red)' : 'var(--iris)'}"></span></span>` : ''}`}
       </button>`;
@@ -224,7 +273,11 @@
     const doctor = $('#callDoctor').value, day = $('#callDate').value;
     if (!name || !mobile) throw new Error('اكتب اسم المريض ورقم الموبايل');
     if (!doctor || !day || !state.slot) throw new Error('اختر الطبيب والتاريخ والميعاد');
-    if (state.schedule && state.schedule.IsLocked) throw new Error('الحجز موقوف لهذا الطبيب في هذا اليوم');
+    if (state.schedule && state.schedule.locked) throw new Error('الحجز موقوف لهذا الطبيب في هذا اليوم');
+    if (!state.schedule) {
+      if (!supervisor) throw new Error('الطبيب ليس لديه عيادة في هذا اليوم');
+      if (!(await B.confirm('لا توجد عيادة مسجلة لهذا الطبيب في هذا اليوم. هل تريد الحجز رغم ذلك؟', { okText: 'احجز' }))) return;
+    }
     if (state.booked.length >= state.capacity &&
         !(await B.confirm(`عيادة د. ${doctor} وصلت للسعة المحددة (${state.capacity} حالة). هل تريد الحجز رغم ذلك؟`, { okText: 'احجز رغم ذلك' }))) return;
     if (!state.patientId) {
@@ -274,35 +327,102 @@
   });
 
   // ------------------------------------------------------------------
-  // Doctor clinic schedule (capacity per day)
+  // Clinic schedules (supervisor / admin only)
   // ------------------------------------------------------------------
-  $('#schDept').innerHTML = C.departments.map((d) => `<option value="${esc(d.id)}">${esc(d.label)}</option>`).join('');
+  const deptOptions = C.departments.map((d) => `<option value="${esc(d.id)}">${esc(d.label)}</option>`).join('');
+  $('#schDept').innerHTML = deptOptions; $('#wDept').innerHTML = deptOptions;
   $('#schDoc').innerHTML = $('#callDoctor').innerHTML;
-  async function fillSchedule() {
+  $('#wDays').innerHTML = DAYS.map((n, i) => `<label class="check"><input type="checkbox" value="${i}">${n}</label>`).join('');
+
+  $('#schTabs').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-sch]'); if (!b) return;
+    B.$$('#schTabs button').forEach((x) => x.classList.toggle('active', x === b));
+    B.$$('[data-schpane]').forEach((p) => (p.hidden = p.dataset.schpane !== b.dataset.sch));
+  });
+
+  function renderWeekTable() {
+    const doc = $('#schDoc').value;
+    const rows = state.weekly.filter((w) => w.DoctorName === doc).sort((a, b) => ((a.Weekday + 1) % 7) - ((b.Weekday + 1) % 7));
+    B.$$('#wDays input').forEach((i) => (i.checked = rows.some((r) => r.Weekday === +i.value)));
+    if (rows[0]) {
+      $('#wStart').value = hhmm(rows[0].StartTime); $('#wEnd').value = hhmm(rows[0].EndTime); $('#wStep').value = rows[0].SlotMinutes;
+      $('#wDept').value = rows[0].Department; $('#wSpec').value = rows[0].Specialty || '';
+      $('#wMaxNew').value = rows[0].MaxNewConsultations ?? 15; $('#wMaxFollow').value = rows[0].MaxFollowups ?? 10;
+    }
+    $('#weekTable tbody').innerHTML = rows.length ? rows.map((r) => `<tr>
+      <td data-label="اليوم" class="strong">${DAYS[r.Weekday]}</td>
+      <td data-label="المواعيد">من ${B.fmtSlot(hhmm(r.StartTime))} إلى ${B.fmtSlot(hhmm(r.EndTime))} <span class="small muted">كل ${r.SlotMinutes} د</span></td>
+      <td data-label="القسم">${esc((C.departments.find((d) => d.id === r.Department) || {}).label || r.Department)}${r.Specialty ? `<div class="small muted">${esc(r.Specialty)}</div>` : ''}</td>
+      <td data-label="السعة"><span class="num">${Number(r.MaxNewConsultations || 0) + Number(r.MaxFollowups || 0)}</span></td>
+      <td class="actions"><button class="btn btn-sm btn-danger" data-del-week="${r.WeeklyID}">${B.icon('trash')}حذف</button></td></tr>`).join('')
+      : `<tr><td colspan="5"><div class="empty">${B.icon('calendar')}<div class="e-title">لا توجد أيام عيادة لهذا الطبيب</div><p>حدد الأيام والمواعيد واضغط حفظ.</p></div></td></tr>`;
+  }
+
+  async function fillDay() {
     const doc = $('#schDoc').value, date = $('#schDate').value;
     if (!doc || !date) return;
     const rows = await B.q(B.db.from('DoctorDailySchedules').select('*').eq('DoctorName', doc).eq('ScheduleDate', date).limit(1));
     const r = rows[0];
-    $('#schDept').value = r ? r.Department : $('#callDept').value;
-    $('#schSpec').value = r ? r.Specialty || '' : '';
-    $('#schMaxNew').value = r ? r.MaxNewConsultations ?? 15 : 15;
-    $('#schMaxFollow').value = r ? r.MaxFollowups ?? 10 : 10;
+    const wd = new Date(date + 'T12:00:00').getDay();
+    const w = state.weekly.find((x) => x.DoctorName === doc && x.Weekday === wd);
+    $('#dStart').value = r ? hhmm(r.StartTime) : ''; $('#dEnd').value = r ? hhmm(r.EndTime) : ''; $('#dStep').value = r ? r.SlotMinutes || '' : '';
+    $('#dStart').placeholder = w ? hhmm(w.StartTime) : ''; $('#dEnd').placeholder = w ? hhmm(w.EndTime) : '';
+    $('#schDept').value = r ? r.Department : w ? w.Department : $('#callDept').value;
+    $('#schSpec').value = r ? r.Specialty || '' : w ? w.Specialty || '' : '';
+    $('#schMaxNew').value = r ? r.MaxNewConsultations ?? 15 : w ? w.MaxNewConsultations ?? 15 : 15;
+    $('#schMaxFollow').value = r ? r.MaxFollowups ?? 10 : w ? w.MaxFollowups ?? 10 : 10;
     $('#schMaxScans').value = r ? r.MaxScansOrLaser ?? 20 : 20;
     $('#schLocked').checked = !!(r && r.IsLocked);
+    $('#btnDayDelete').hidden = !r;
+    $('#btnDayDelete').dataset.id = r ? r.ScheduleID : '';
   }
+
   $('#btnSchedule').addEventListener('click', () => {
-    $('#schDoc').value = $('#callDoctor').value;
+    if (!$('#schDoc').options.length) { B.toast('أضف الأطباء أولاً من الإدارة ← المستخدمون', 'warn'); return; }
+    $('#schDoc').value = $('#callDoctor').value || ($('#schDoc').options[1] || {}).value || '';
     $('#schDate').value = $('#callDate').value || B.today();
-    B.run(null, fillSchedule);
+    renderWeekTable();
+    B.run(null, fillDay);
     B.modal('schModal').open();
   });
-  $('#schDoc').addEventListener('change', () => B.run(null, fillSchedule));
-  $('#schDate').addEventListener('change', () => B.run(null, fillSchedule));
+  $('#schDoc').addEventListener('change', () => { renderWeekTable(); B.run(null, fillDay); });
+  $('#schDate').addEventListener('change', () => B.run(null, fillDay));
+
+  $('#btnWeekSave').addEventListener('click', (e) => B.run(e.currentTarget, async () => {
+    const doc = $('#schDoc').value;
+    const days = B.$$('#wDays input:checked').map((i) => +i.value);
+    if (!doc) throw new Error('اختر الطبيب');
+    if (!days.length) throw new Error('اختر يوماً واحداً على الأقل');
+    const start = $('#wStart').value, end = $('#wEnd').value;
+    if (!start || !end || end <= start) throw new Error('وقت النهاية لازم يكون بعد وقت البداية');
+    const base = {
+      DoctorName: doc, Department: $('#wDept').value, Specialty: $('#wSpec').value.trim() || null,
+      StartTime: start, EndTime: end, SlotMinutes: Math.max(5, +$('#wStep').value || 20),
+      MaxNewConsultations: +$('#wMaxNew').value || 0, MaxFollowups: +$('#wMaxFollow').value || 0, IsActive: true, UpdatedAt: new Date().toISOString()
+    };
+    await B.q(B.db.from('DoctorWeeklySchedules').upsert(days.map((d) => ({ ...base, Weekday: d })), { onConflict: 'DoctorName,Weekday' }));
+    // days that were unticked are removed
+    const removed = state.weekly.filter((w) => w.DoctorName === doc && !days.includes(w.Weekday)).map((w) => w.WeeklyID);
+    if (removed.length) await B.q(B.db.from('DoctorWeeklySchedules').delete().in('WeeklyID', removed));
+    await loadWeekly();
+    renderWeekTable();
+    await loadSlots();
+  }, 'تم حفظ الجدول الأسبوعي'));
+
+  $('#weekTable').addEventListener('click', async (e) => {
+    const b = e.target.closest('[data-del-week]'); if (!b) return;
+    if (!(await B.confirm('حذف هذا اليوم من جدول الطبيب الأسبوعي؟', { danger: true, okText: 'حذف' }))) return;
+    B.run(b, async () => { await B.q(B.db.from('DoctorWeeklySchedules').delete().eq('WeeklyID', +b.dataset.delWeek)); await loadWeekly(); renderWeekTable(); await loadSlots(); }, 'تم الحذف');
+  });
+
   $('#btnSchSave').addEventListener('click', (e) => B.run(e.currentTarget, async () => {
     const doc = $('#schDoc').value, date = $('#schDate').value;
     if (!doc || !date) throw new Error('اختر الطبيب والتاريخ');
+    const start = $('#dStart').value || null, end = $('#dEnd').value || null;
+    if (start && end && end <= start) throw new Error('وقت النهاية لازم يكون بعد وقت البداية');
     const payload = {
       Department: $('#schDept').value, Specialty: $('#schSpec').value.trim() || null, DoctorName: doc, ScheduleDate: date,
+      StartTime: start, EndTime: end, SlotMinutes: +$('#dStep').value || null,
       MaxNewConsultations: +$('#schMaxNew').value || 0, MaxFollowups: +$('#schMaxFollow').value || 0,
       MaxScansOrLaser: +$('#schMaxScans').value || 0, IsLocked: $('#schLocked').checked
     };
@@ -310,11 +430,16 @@
     if (ex.length) await B.q(B.db.from('DoctorDailySchedules').update(payload).eq('ScheduleID', ex[0].ScheduleID));
     else await B.q(B.db.from('DoctorDailySchedules').insert(payload));
     B.modal('schModal').close();
-    B.toast(`تم حفظ جدولة عيادة د. ${doc} ليوم ${B.fmtDate(date)}`, 'success');
+    B.toast(`تم حفظ عيادة د. ${doc} ليوم ${B.fmtDate(date)}`, 'success');
     $('#callDoctor').value = doc; $('#callDate').value = date; state.slot = null;
     await loadSlots();
   }));
+  $('#btnDayDelete').addEventListener('click', (e) => B.run(e.currentTarget, async () => {
+    await B.q(B.db.from('DoctorDailySchedules').delete().eq('ScheduleID', +e.currentTarget.dataset.id));
+    await fillDay(); await loadSlots();
+  }, 'تم إرجاع اليوم للجدول الأسبوعي'));
 
+  await loadWeekly();
   await B.run(null, loadSlots);
   B.live('Appointments', () => loadSlots().catch(() => {}), 30000);
 })();

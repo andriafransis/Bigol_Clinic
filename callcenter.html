@@ -25,7 +25,7 @@
       <h1 class="page-title">الكول سنتر</h1>
       <div class="page-sub">حجز المواعيد بالتليفون ومتابعة جدول الأطباء</div>
     </div>
-    <div class="page-actions"><button class="btn btn-dark" id="btnSchedule" data-i="calendar">جدولة عيادة طبيب</button></div>
+    <div class="page-actions"><button class="btn btn-dark" id="btnSchedule" data-i="calendar" hidden>جداول العيادات</button></div>
   </div>
 
   <div class="split">
@@ -93,23 +93,47 @@
       </div>
     </section>
   </div>
-  <dialog class="modal" id="schModal">
-    <div class="modal-head"><div class="modal-title">جدولة عيادة طبيب</div><button class="btn-icon" data-close aria-label="إغلاق" data-i="x"></button></div>
-    <form class="modal-body stack" id="schForm">
-      <div class="grid g-2">
-        <div class="field"><label for="schDoc">الطبيب<span class="req">*</span></label><select class="select" id="schDoc"></select></div>
-        <div class="field"><label for="schDate">التاريخ<span class="req">*</span></label><input class="input" type="date" id="schDate"></div>
-        <div class="field"><label for="schDept">القسم</label><select class="select" id="schDept"></select></div>
-        <div class="field"><label for="schSpec">التخصص</label><input class="input" id="schSpec" placeholder="عيادة عيون تخصصية"></div>
+  <dialog class="modal wide" id="schModal">
+    <div class="modal-head"><div class="modal-title">جداول عيادات الأطباء</div><button class="btn-icon" data-close aria-label="إغلاق" data-i="x"></button></div>
+    <div class="modal-body stack">
+      <div class="row between">
+        <div class="field" style="min-width:260px"><label for="schDoc">الطبيب<span class="req">*</span></label><select class="select" id="schDoc"></select></div>
+        <div class="seg" id="schTabs"><button type="button" class="active" data-sch="week" data-i="calendar">الجدول الأسبوعي الثابت</button><button type="button" data-sch="day" data-i="clock">تعديل يوم محدد</button></div>
       </div>
-      <div class="grid g-3">
-        <div class="field"><label for="schMaxNew">كشف جديد</label><input class="input" type="number" min="0" id="schMaxNew" value="15"></div>
-        <div class="field"><label for="schMaxFollow">استشارات</label><input class="input" type="number" min="0" id="schMaxFollow" value="10"></div>
-        <div class="field"><label for="schMaxScans">فحوصات / ليزر</label><input class="input" type="number" min="0" id="schMaxScans" value="20"></div>
+
+      <div data-schpane="week" class="stack">
+        <div class="callout info small">حدد أيام عمل الطبيب ومواعيده مرة واحدة، وتتكرر كل أسبوع تلقائياً.</div>
+        <div class="field"><span class="label">أيام العيادة</span><div class="row" style="gap:6px" id="wDays"></div></div>
+        <div class="grid g-4">
+          <div class="field"><label for="wStart">من الساعة</label><input class="input" type="time" id="wStart" value="16:00"></div>
+          <div class="field"><label for="wEnd">إلى الساعة</label><input class="input" type="time" id="wEnd" value="21:00"></div>
+          <div class="field"><label for="wStep">مدة الميعاد (دقيقة)</label><input class="input" type="number" min="5" step="5" id="wStep" value="20"></div>
+          <div class="field"><label for="wDept">القسم</label><select class="select" id="wDept"></select></div>
+          <div class="field span-2"><label for="wSpec">التخصص</label><input class="input" id="wSpec" placeholder="الشبكية والجسم الزجاجي"></div>
+          <div class="field"><label for="wMaxNew">حد الكشف الجديد</label><input class="input" type="number" min="0" id="wMaxNew" value="15"></div>
+          <div class="field"><label for="wMaxFollow">حد الاستشارات</label><input class="input" type="number" min="0" id="wMaxFollow" value="10"></div>
+        </div>
+        <div class="row end"><button class="btn btn-primary" type="button" id="btnWeekSave" data-i="save">حفظ الأيام المحددة</button></div>
+        <div class="panel"><div class="table-wrap"><table class="table cards" id="weekTable"><thead><tr><th>اليوم</th><th>المواعيد</th><th>القسم</th><th>السعة</th><th></th></tr></thead><tbody></tbody></table></div></div>
       </div>
-      <label class="check"><input type="checkbox" id="schLocked">إيقاف الحجز في هذا اليوم</label>
-    </form>
-    <div class="modal-foot"><button class="btn" data-close>إلغاء</button><button class="btn btn-primary" id="btnSchSave" data-i="save">حفظ الجدولة</button></div>
+
+      <div data-schpane="day" class="stack" hidden>
+        <div class="callout small">استخدمه لتغيير يوم واحد فقط (إجازة، مواعيد مختلفة، عدد حالات مختلف). سيب المواعيد فاضية لو هتفضل زي الجدول الأسبوعي.</div>
+        <div class="grid g-4">
+          <div class="field"><label for="schDate">التاريخ<span class="req">*</span></label><input class="input" type="date" id="schDate"></div>
+          <div class="field"><label for="dStart">من الساعة</label><input class="input" type="time" id="dStart"></div>
+          <div class="field"><label for="dEnd">إلى الساعة</label><input class="input" type="time" id="dEnd"></div>
+          <div class="field"><label for="dStep">مدة الميعاد (دقيقة)</label><input class="input" type="number" min="5" step="5" id="dStep"></div>
+          <div class="field"><label for="schDept">القسم</label><select class="select" id="schDept"></select></div>
+          <div class="field"><label for="schSpec">التخصص</label><input class="input" id="schSpec"></div>
+          <div class="field"><label for="schMaxNew">كشف جديد</label><input class="input" type="number" min="0" id="schMaxNew" value="15"></div>
+          <div class="field"><label for="schMaxFollow">استشارات</label><input class="input" type="number" min="0" id="schMaxFollow" value="10"></div>
+          <div class="field"><label for="schMaxScans">فحوصات / ليزر</label><input class="input" type="number" min="0" id="schMaxScans" value="20"></div>
+        </div>
+        <label class="check"><input type="checkbox" id="schLocked">الطبيب غير متاح / إيقاف الحجز في هذا اليوم</label>
+        <div class="row end"><button class="btn btn-danger" type="button" id="btnDayDelete" data-i="trash" hidden>إرجاع اليوم للجدول الأسبوعي</button><button class="btn btn-primary" id="btnSchSave" data-i="save">حفظ اليوم</button></div>
+      </div>
+    </div>
   </dialog>
 </main>
 </body>

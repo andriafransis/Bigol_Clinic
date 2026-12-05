@@ -163,7 +163,7 @@
   // ------------------------------------------------------------------
   // Users
   // ------------------------------------------------------------------
-  const ROLE_SCREENS = { Consultant: ['doctor'], Specialist: ['doctor'], Resident: ['doctor', 'dilation'], Reception: ['reception'], CallCenter: ['callcenter'], Dilation: ['dilation'], Kiosk: ['kiosk'], Admin: ['admin', 'reception', 'doctor', 'callcenter', 'dilation'] };
+  const ROLE_SCREENS = { Consultant: ['doctor'], Specialist: ['doctor'], Resident: ['doctor', 'dilation'], Reception: ['reception'], CallCenter: ['callcenter'], CallCenterSupervisor: ['callcenter', 'callcenter_admin'], Dilation: ['dilation'], Kiosk: ['kiosk'], Admin: ['admin', 'reception', 'doctor', 'callcenter', 'dilation'] };
   const isDoctorRole = (r) => ['Consultant', 'Specialist', 'Resident'].includes(r);
   function setScreens(list) { B.$$('#screensBox input').forEach((i) => (i.checked = list.includes(i.value))); }
   $('#uRole').addEventListener('change', () => { setScreens(ROLE_SCREENS[$('#uRole').value] || []); $('#scopeBox').hidden = !isDoctorRole($('#uRole').value); });
@@ -177,7 +177,7 @@
     renderUsers();
   }
   const roleName = (u) => (data.roles.find((r) => r.RoleID === u.RoleID) || {}).RoleName || '';
-  const SCREEN_LABEL = Object.fromEntries(B.SCREENS.map((s) => [s.id, s.label]));
+  const SCREEN_LABEL = { ...Object.fromEntries(B.SCREENS.map((s) => [s.id, s.label])), callcenter_admin: 'جداول العيادات' };
   function renderUsers() {
     $('#userTable tbody').innerHTML = data.users.map((u) => `<tr>
       <td data-label="المستخدم"><div class="row" style="flex-wrap:nowrap"><span class="avatar">${esc(B.initials(u.FullName))}</span><div><b>${esc(u.FullName)}</b>${u.IsSuperAdmin ? ' <span class="chip chip-ink">مالك النظام</span>' : ''}<div class="small muted ltr">${esc(u.Username)}</div></div></div></td>
