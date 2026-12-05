@@ -761,17 +761,17 @@
     const keep = {}; Object.keys(d).forEach((k) => { keep[k] = C[k]; C[k] = d[k]; });
     try { fn(); } finally { Object.assign(C, keep); }
   }
-  const SAMPLE = `<div class="meta"><div><b>المريض:</b> محمد أحمد علي</div><div><b>رقم الملف:</b> <span class="ltr">1024</span></div>
-    <div><b>السن:</b> 45</div><div><b>التاريخ:</b> ${B.fmtDate(new Date())}</div></div>`;
-  $('#bPreviewRx').addEventListener('click', () => withDraft(() => B.print(`${B.letterhead('روشتة علاجية', 'PRESCRIPTION')}${SAMPLE}
-    <div class="box"><h4>التشخيص</h4>التهاب ملتحمة تحسسي</div><div class="rx">℞</div>
-    <div class="med"><b class="ltr">1. Optipred eye drops</b><div>العينين — نقطة 4 مرات يومياً — لمدة أسبوع</div></div>
-    <div class="med"><b class="ltr">2. Systane Ultra</b><div>العينين — نقطة عند اللزوم — لمدة شهر</div></div>
-    ${B.printEnd(me.FullName)}`, { title: 'معاينة روشتة' })));
-  $('#bPreviewReport').addEventListener('click', () => withDraft(() => B.print(`${B.letterhead('تقرير فحص وأشعة', 'INVESTIGATION REPORT')}${SAMPLE}
-    <div class="box"><h4>الفحص</h4><b>OCT Macula</b> — العين اليمنى</div>
-    <div class="box"><h4>التقرير</h4><div class="pre">سمك الماكولا في الحدود الطبيعية، لا يوجد ارتشاح.</div></div>
-    ${B.printEnd(me.FullName)}`, { title: 'معاينة تقرير' })));
+  const SAMPLE_P = { FullName: 'محمد أحمد علي حسن', PatientID: 1024, Age: 45, Gender: 'ذكر', Mobile1: '01012345678', InsuranceType: 'نقدي' };
+  $('#bPreviewRx').addEventListener('click', () => withDraft(() => B.print(`${B.letterhead('روشتة علاجية', 'PRESCRIPTION', { no: 'Q-261205-12' })}${B.patientPanel(SAMPLE_P)}
+    ${B.sec('التشخيص', `<div>${B.eyeTag('OU')}<b class="ltr">Allergic conjunctivitis</b></div>`)}
+    <section class="sec"><div class="sec-h">العلاج</div><div class="sec-b"><div class="rx">℞</div>
+      <div class="item"><span class="n">1</span><div class="t"><div class="en">Optipred eye drops</div><div class="d">${B.eyeTag('OU')}نقطة 4 مرات يومياً — لمدة أسبوع</div></div></div>
+      <div class="item"><span class="n">2</span><div class="t"><div class="en">Systane Ultra</div><div class="d">${B.eyeTag('OU')}نقطة عند اللزوم — لمدة شهر</div></div></div></div></section>
+    ${B.printEnd(me.FullName, 'استشاري طب وجراحة العيون')}`, { title: 'معاينة روشتة' })));
+  $('#bPreviewReport').addEventListener('click', () => withDraft(() => B.print(`${B.letterhead('تقرير فحص وأشعة', 'INVESTIGATION REPORT', { no: 'INV-000123' })}
+    ${B.patientPanel(SAMPLE_P, [['الفحص', '<span class="ltr">OCT Macula</span>', true], ['العين', B.eyeText('العين اليمنى (OD)')], ['الطبيب المحوِّل', 'د. سارة منير']])}
+    ${B.sec('التقرير', '<div class="pre">سمك الماكولا في الحدود الطبيعية، لا يوجد ارتشاح أو سوائل تحت الشبكية.</div>')}
+    ${B.printEnd(me.FullName, 'أخصائي الفحوصات')}`, { title: 'معاينة تقرير' })));
   $('#bPreviewTicket').addEventListener('click', () => withDraft(() => B.print(`${B.ticketHead()}
     <div class="t-num"><div>رقم الدور</div><div>A-12</div></div>
     <div class="t-row"><b>نوع الزيارة</b><span>كشف جديد</span></div><div class="t-row"><b>أمامك</b><span>3</span></div>

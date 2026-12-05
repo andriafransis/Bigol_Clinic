@@ -435,54 +435,67 @@
   // ------------------------------------------------------------------
   // Printing
   // ------------------------------------------------------------------
-  function metaBlock() {
-    const p = state.sel.patient;
-    return `<div class="meta"><div><b>المريض:</b> ${esc(p.FullName)}</div><div><b>رقم الملف:</b> <span class="ltr">${p.PatientID}</span></div>
-      <div><b>السن:</b> ${esc(p.Age || '—')}</div><div><b>التاريخ:</b> ${B.fmtDate(new Date())}</div></div>`;
-  }
-  const signBlock = () => B.printEnd(me.FullName);
+  const docTitle = () => me.Title || B.roleLabel(me.RoleName) || '';
+  function metaBlock(extra) { return B.patientPanel(state.sel.patient, extra); }
+  const signBlock = () => B.printEnd(me.FullName, docTitle());
+  const visitNo = () => (state.sel.queue ? `Q-${B.today().replace(/-/g, '').slice(2)}-${state.sel.queue.QueueNumber}` : '');
+  const chartNow = () => (window.BegolChart ? window.BegolChart.get() : null);
+  const dxHtml = () => {
+    const c = chartNow();
+    if (c && c.dx && c.dx.length) return c.dx.map((d) => `<div>${B.eyeTag(d.eye)}<b class="ltr">${esc(d.name)}</b>${d.status === 'provisional' ? ' <span class="muted">(مبدئي)</span>' : ''}</div>`).join('');
+    const t = $('#txtDiagnosis').value.trim();
+    return t ? B.lines(t) : '';
+  };
 
   $('#btnPrintRx').addEventListener('click', () => {
     if (!state.meds.length) { B.toast('أضف الأدوية للروشتة أولاً', 'warn'); return; }
-    B.print(`${B.letterhead('روشتة علاجية', 'PRESCRIPTION')}${metaBlock()}
-      ${$('#txtDiagnosis').value.trim() ? `<div class="box"><h4>التشخيص</h4>${esc($('#txtDiagnosis').value.trim())}</div>` : ''}
-      <div class="rx">℞</div>
-      ${state.meds.map((m, i) => `<div class="med"><b class="ltr">${i + 1}. ${esc(m.name)}</b><div>${esc(m.eye)} — ${esc(m.dose)} — لمدة ${esc(m.dur)}${m.inst ? ' — ' + esc(m.inst) : ''}</div></div>`).join('')}
+    const c = chartNow();
+    const fu = c && c.fu && c.fu.n ? `المتابعة بعد ${esc(c.fu.n)} ${esc(c.fu.unit)}${c.fu.note ? ' — ' + esc(c.fu.note) : ''}` : '';
+    B.print(`${B.letterhead('روشتة علاجية', 'PRESCRIPTION', { no: visitNo() })}${metaBlock()}
+      ${B.sec('التشخيص', dxHtml())}
+      <section class="sec"><div class="sec-h">العلاج</div><div class="sec-b"><div class="rx">℞</div>
+      ${state.meds.map((m, i) => `<div class="item"><span class="n">${i + 1}</span><div class="t">
+        <div class="en">${esc(m.name)}</div>
+        <div class="d">${B.eyeTag(m.eye)}${esc(m.dose || '')}${m.dur ? ' — لمدة ' + esc(m.dur) : ''}</div>
+        ${m.inst ? `<div class="d">${esc(m.inst)}</div>` : ''}</div></div>`).join('')}</div></section>
+      ${B.sec('تعليمات', [c && c.plan ? B.lines(c.plan) : '', fu ? `<div><b>${fu}</b></div>` : ''].join(''))}
       ${signBlock()}`, { title: 'روشتة' });
   });
 
   $('#btnPrintGlasses').addEventListener('click', () => {
     const r = refraction();
     if (!r) { B.toast('اكتب مقاسات النظارة أولاً', 'warn'); return; }
-    const row = (eye, label, cls) => `<tr><th class="${cls}">${label}</th>${REF.map((k) => `<td class="ltr">${esc((r[eye] || {})[k] || '—')}</td>`).join('')}</tr>`;
-    B.print(`${B.letterhead('كارت مقاس النظارة', 'GLASSES PRESCRIPTION')}${metaBlock()}
-      <table><tr><th></th>${REF.map((k) => `<th>${k}</th>`).join('')}</tr>${row('od', 'العين اليمنى OD', 'od')}${row('os', 'العين اليسرى OS', 'os')}</table>
-      <div class="box"><b>IPD:</b> <span class="ltr">${esc(r.ipd || '—')} mm</span> &nbsp; | &nbsp; <b>نوع العدسة:</b> ${esc($('#lensType').selectedOptions[0].text)}</div>
-      ${signBlock()}`, { title: 'كارت النظارة' });
+    const K = ['SPH', 'CYL', 'AXIS', 'ADD', 'VA'];
+    const row = (eye, label, cls) => `<tr><th class="${cls}" style="text-align:start">${label}</th>${K.map((k) => `<td class="ltr" style="font-size:14px;font-weight:600">${esc((r[eye] || {})[k] || '—')}</td>`).join('')}</tr>`;
+    B.print(`${B.letterhead('مقاس النظارة', 'SPECTACLE PRESCRIPTION', { no: visitNo() })}${metaBlock()}
+      ${B.sec('المقاسات', `<table><tr><th></th>${K.map((k) => `<th>${k}</th>`).join('')}</tr>${row('od', 'العين اليمنى OD', 'od')}${row('os', 'العين اليسرى OS', 'os')}</table>`)}
+      ${B.sec('تفاصيل العدسة', `<div class="pt" style="grid-template-columns:repeat(3,1fr);margin:0">
+        <div><small>نوع العدسة</small><b>${esc($('#lensType').selectedOptions[0].text)}</b></div>
+        <div><small>المسافة بين الحدقتين IPD</small><b class="ltr">${esc(r.ipd || '—')} mm</b></div>
+        <div><small>صلاحية المقاس</small><b>سنة من تاريخه</b></div></div>`)}
+      ${signBlock()}`, { title: 'مقاس النظارة' });
   });
 
   // Header block of every investigation / laser / surgery report
   function reportHead(procLabel, proc, eye, referrer) {
-    const p = state.sel.patient;
-    const cell = (k, v, cls) => `<td><b>${k}</b><span class="${cls || ''}">${v}</span></td>`;
-    return `<table class="rhead">
-      <tr>${cell('اسم المريض', esc(p.FullName))}${cell('رقم الملف (ID)', `${p.PatientID}`, 'ltr')}</tr>
-      <tr>${cell('السن / النوع', `${esc(p.Age || '—')}${p.Gender ? ' سنة • ' + esc(p.Gender) : ''}`)}${cell('التاريخ', B.fmtDate(new Date()))}</tr>
-      <tr>${cell(procLabel, `<span class="ltr">${esc(proc || '—')}</span>`)}${cell('العين', esc(eye || '—'))}</tr>
-      <tr>${cell('الطبيب المحوِّل', referrer ? 'د. ' + esc(referrer) : '—')}${cell('الطبيب المسؤول', 'د. ' + esc(me.FullName))}</tr>
-    </table>`;
+    return metaBlock([
+      [procLabel, `<span class="ltr">${esc(proc || '—')}</span>`, true],
+      ['العين', eye ? B.eyeText(eye) : '—'],
+      ['الطبيب المحوِّل', referrer ? esc(B.drName(referrer)) : '—']
+    ]);
   }
   const REF_INPUT = { 'الفحص': 'scanRef', 'الجلسة': 'laserRef', 'العملية': 'surgRef' };
   function printReport(titleAr, titleEn, procLabel, proc, eye, body, extra) {
-    B.print(`${B.letterhead(titleAr, titleEn)}${reportHead(procLabel, proc, eye, $('#' + REF_INPUT[procLabel]).value.trim())}
-      ${extra ? `<div class="box">${extra}</div>` : ''}
-      <div class="box"><h4>التقرير</h4><div class="pre">${esc(body || '—')}</div></div>${signBlock()}`, { title: titleAr });
+    B.print(`${B.letterhead(titleAr, titleEn, { no: visitNo() })}${reportHead(procLabel, proc, eye, $('#' + REF_INPUT[procLabel]).value.trim())}
+      ${B.sec('بيانات الإجراء', extra || '')}
+      ${B.sec('التقرير', `<div style="font-size:13.5px">${B.lines(body || '—')}</div>`)}
+      ${signBlock()}`, { title: titleAr });
   }
   $('#btnPrintScan').addEventListener('click', () => printReport('تقرير فحص وأشعة', 'INVESTIGATION REPORT', 'الفحص', $('#scanType').value, $('#scanEye').value, $('#scanReport').value));
   $('#btnPrintLaser').addEventListener('click', () => printReport('تقرير جلسة ليزر', 'LASER REPORT', 'الجلسة', $('#laserType').value, $('#laserEye').value, $('#laserNotes').value,
     laserData() ? `<div>${dataLine(laserData(), LASER_LBL)}</div>` : ''));
   $('#btnPrintSurg').addEventListener('click', () => printReport('تقرير عملية جراحية', 'OPERATIVE REPORT', 'العملية', $('#surgProc').value, $('#surgEye').value, $('#surgNotes').value,
-    ` <div>التخدير: ${esc($('#surgAnes').value)}${state.elapsed ? ` — المدة: ${Math.max(1, Math.round(state.elapsed / 60))} دقيقة` : ''}</div>${iolData() ? `<div>${dataLine(iolData(), IOL_LBL)}</div>` : ''}`));
+    `<div>التخدير: <b>${esc($('#surgAnes').value)}</b>${state.elapsed ? ` — المدة: <b>${Math.max(1, Math.round(state.elapsed / 60))} دقيقة</b>` : ''}</div>${iolData() ? `<div>${dataLine(iolData(), IOL_LBL)}</div>` : ''}`));
 
   // ------------------------------------------------------------------
   // Referrals / orders
@@ -522,15 +535,22 @@
       Diagnosis: $('#refDiagnosis').value.trim(), Details: $('#refDetails').value.trim(),
       ReferredDoctor: type === 'doctor' ? $('#refDoctor').value.trim() : null, CreatedBy: me.FullName, CreatedByUserID: me.UserID
     };
-    await B.q(B.db.from('MedicalOrders').insert(order));
+    let saved = null;
+    try { saved = await B.q(B.db.from('MedicalOrders').insert(order).select('OrderID').single()); }
+    catch (err) { await B.q(B.db.from('MedicalOrders').insert(order)); }
     B.modal('refModal').close();
     B.toast('تم حفظ الطلب في ملف المريض', 'success');
-    B.print(`${B.letterhead(t.title, t.titleEn)}${metaBlock()}
-      ${type === 'doctor' ? `<div class="box"><h4>إلى الزميل</h4><b>د. ${esc(order.ReferredDoctor || '')}</b> — ${esc(target.ar || target.en)}</div>`
-                          : `<div class="box"><h4>${esc(t.label)}</h4><div style="font-size:16px;font-weight:700" class="ltr">${esc(target.en)}</div>${target.ar ? `<div>${esc(target.ar)}</div>` : ''}
-                             ${order.Eye ? `<div>العين: ${esc(order.Eye)}</div>` : ''}${order.Anesthesia ? `<div>التخدير: ${esc(order.Anesthesia)}</div>` : ''}</div>`}
-      ${order.Diagnosis ? `<div class="box"><h4>التشخيص</h4>${esc(order.Diagnosis)}</div>` : ''}
-      <div class="box"><h4>ملاحظات</h4><div class="pre">${esc(order.Details || '—')}</div></div>${signBlock()}`, { title: t.title });
+    const prefix = { scans: 'INV', labs: 'LAB', doctor: 'REF', surgery: 'SUR' }[type];
+    const no = saved && saved.OrderID ? `${prefix}-${String(saved.OrderID).padStart(6, '0')}` : `${prefix}-${Date.now().toString().slice(-6)}`;
+    const what = type === 'doctor'
+      ? `<div class="item"><span class="n">${B.icon('send')}</span><div class="t"><div class="big">${esc(order.ReferredDoctor ? B.drName(order.ReferredDoctor) : '—')}</div><div class="ar">${esc(target.ar || target.en || '')}</div></div></div>`
+      : `<div class="item"><span class="n">1</span><div class="t"><div class="en">${esc(target.en)}</div>${target.ar ? `<div class="ar">${esc(target.ar)}</div>` : ''}
+          <div class="d">${order.Eye ? B.eyeText(order.Eye) : ''}${order.Anesthesia ? ` &nbsp;•&nbsp; التخدير: ${esc(order.Anesthesia)}` : ''}</div></div></div>`;
+    B.print(`${B.letterhead(t.title, t.titleEn, { no })}${metaBlock([['الطبيب الطالب', esc(B.drName(me.FullName)), true]])}
+      ${B.sec(type === 'doctor' ? 'إلى الزميل الفاضل' : t.label, what)}
+      ${B.sec('التشخيص', order.Diagnosis ? B.lines(order.Diagnosis) : '')}
+      ${B.sec(type === 'doctor' ? 'الرسالة' : 'ملاحظات للقسم', order.Details ? B.lines(order.Details) : '')}
+      ${signBlock()}`, { title: t.title });
   }));
 
   // ------------------------------------------------------------------

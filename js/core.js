@@ -497,39 +497,85 @@
   // Printing (hidden iframe + clinic letterhead)
   // ------------------------------------------------------------------
   const PRINT_CSS = `
-    @page { size: A4; margin: 14mm; }
     * { box-sizing: border-box; }
-    body { font-family: "IBM Plex Sans Arabic", "Segoe UI", Tahoma, sans-serif; color: #13263A; margin: 0; font-size: 13.5px; line-height: 1.7; }
-    .lh { display: flex; align-items: center; gap: 14px; border-bottom: 2px solid var(--p-ink); padding-bottom: 12px; margin-bottom: 16px; }
-    .lh svg, .lh img { width: 46px; height: 46px; color: var(--p-accent); object-fit: contain; }
-    .lh .c-name { font-size: 20px; font-weight: 700; color: var(--p-ink); }
-    .lh .c-line { font-size: 12.5px; color: var(--p-accent); font-weight: 600; }
-    .lh .c-sub { font-size: 12px; color: #5E6F80; }
-    .lh .doc { margin-inline-start: auto; text-align: end; }
-    .lh .doc-ar { font-size: 16px; font-weight: 700; color: var(--p-ink); }
+    html, body { margin: 0; }
+    body { font-family: "IBM Plex Sans Arabic", "Segoe UI", Tahoma, sans-serif; color: #15283C; font-size: 13px; line-height: 1.65;
+      -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    .sheet { position: relative; min-height: calc(var(--p-h) - 0.5mm); padding: var(--p-pad); display: flex; flex-direction: column; }
+    .sheet::before { content: ""; position: absolute; inset: 0 0 auto 0; height: 5px; background: linear-gradient(90deg, var(--p-ink), var(--p-accent)); }
+    .wm { position: absolute; inset: 0; display: grid; place-items: center; pointer-events: none; z-index: 0; }
+    .wm svg, .wm img { width: 62%; max-width: 120mm; opacity: .045; color: var(--p-accent); }
+    .sheet > *:not(.wm) { position: relative; z-index: 1; }
+
+    /* letterhead */
+    .lh { display: grid; grid-template-columns: 1fr auto; gap: 16px; align-items: stretch; padding-bottom: 12px; margin-bottom: 14px; border-bottom: 1px solid #D5DEE6; }
+    .lh-brand { display: flex; align-items: center; gap: 12px; }
+    .lh-brand svg, .lh-brand img { width: 52px; height: 52px; color: var(--p-accent); object-fit: contain; flex: none; }
+    .lh .c-name { font-size: 19px; font-weight: 700; color: var(--p-ink); line-height: 1.3; }
+    .lh .c-en { font-size: 11px; color: #5E6F80; letter-spacing: .06em; direction: ltr; text-align: right; }
+    .lh .c-line { font-size: 11.5px; color: var(--p-accent); font-weight: 600; margin-top: 2px; }
+    .lh-doc { background: var(--p-tint); border-inline-start: 3px solid var(--p-accent); border-radius: 8px; padding: 8px 14px; min-width: 62mm; }
+    .lh-doc .doc-ar { font-size: 16px; font-weight: 700; color: var(--p-ink); line-height: 1.35; }
+    .lh-doc .doc-en { font-size: 9.5px; color: #5E6F80; letter-spacing: .14em; direction: ltr; text-align: right; }
+    .lh-doc .doc-meta { display: grid; grid-template-columns: auto 1fr; gap: 0 10px; margin-top: 6px; font-size: 11px; color: #5E6F80; }
+    .lh-doc .doc-meta b { color: #15283C; font-weight: 600; }
     .pp-space { display: block; }
-    .pp-title { text-align: center; margin-bottom: 14px; } .pp-title .doc-ar { font-size: 18px; font-weight: 700; color: var(--p-ink); } .pp-title .doc-en { font-size: 11px; color: #5E6F80; letter-spacing: .04em; }
-    .lh .doc-en { font-size: 11px; color: #5E6F80; letter-spacing: .04em; }
-    .meta { display: grid; grid-template-columns: repeat(2, 1fr); gap: 4px 20px; padding: 10px 14px; background: #F3F6F8; border-radius: 8px; margin-bottom: 14px; }
+    .pp-title { display: flex; justify-content: space-between; align-items: baseline; border-bottom: 1.5px solid var(--p-ink); padding-bottom: 6px; margin-bottom: 14px; }
+    .pp-title .doc-ar { font-size: 17px; font-weight: 700; color: var(--p-ink); }
+    .pp-title .doc-en { font-size: 10px; color: #5E6F80; letter-spacing: .14em; }
+
+    /* patient panel */
+    .pt { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); border: 1px solid #D5DEE6; border-radius: 10px; overflow: hidden; margin-bottom: 16px; }
+    .pt > div { padding: 7px 12px; border-inline-start: 1px solid #E6ECF1; border-bottom: 1px solid #E6ECF1; }
+    .pt > div:nth-child(4n + 1) { border-inline-start: 0; }
+    .pt > div.wide { grid-column: span 2; }
+    .pt small { display: block; font-size: 9.5px; color: #6B7C8D; letter-spacing: .02em; }
+    .pt b { display: block; font-size: 13px; font-weight: 700; color: #15283C; }
+    .pt .name b { font-size: 15px; }
+    .meta { display: grid; grid-template-columns: repeat(2, 1fr); gap: 4px 20px; padding: 10px 14px; border: 1px solid #D5DEE6; border-radius: 10px; margin-bottom: 14px; }
     .meta b { color: #5E6F80; font-weight: 600; }
-    table.rhead { margin: 0 0 14px; border: 1.5px solid var(--p-ink); }
-    table.rhead td { text-align: start; width: 50%; padding: 6px 10px; border: 1px solid #DCE4EA; }
-    table.rhead td b { display: inline-block; min-width: 108px; color: #5E6F80; font-weight: 600; }
-    table.rhead td span { font-weight: 700; color: #13263A; }
-    .box { border: 1px solid #DCE4EA; border-radius: 8px; padding: 12px 14px; margin-bottom: 12px; }
-    .box h4 { margin: 0 0 6px; font-size: 13px; color: var(--p-accent); }
+
+    /* sections */
+    .sec { margin-bottom: 14px; break-inside: avoid; }
+    .sec-h { display: flex; align-items: center; gap: 8px; font-size: 12px; font-weight: 700; color: var(--p-accent); margin-bottom: 6px; }
+    .sec-h::before { content: ""; width: 8px; height: 8px; border-radius: 2px; background: var(--p-accent); }
+    .sec-h::after { content: ""; flex: 1; height: 1px; background: #E1E8EE; }
+    .sec-b { padding-inline-start: 16px; }
+    .box { border: 1px solid #D5DEE6; border-radius: 10px; padding: 10px 14px; margin-bottom: 12px; break-inside: avoid; }
+    .box h4 { margin: 0 0 4px; font-size: 12px; color: var(--p-accent); }
     .pre { white-space: pre-wrap; }
-    table { width: 100%; border-collapse: collapse; margin: 6px 0 12px; }
-    th, td { border: 1px solid #DCE4EA; padding: 7px 9px; text-align: center; }
-    th { background: #F3F6F8; font-weight: 600; }
+    .big { font-size: 17px; font-weight: 700; color: var(--p-ink); }
+    .item { display: flex; align-items: flex-start; gap: 12px; padding: 10px 12px; border: 1px solid #D5DEE6; border-radius: 10px; margin-bottom: 8px; break-inside: avoid; }
+    .item .n { width: 26px; height: 26px; border-radius: 50%; background: var(--p-tint); color: var(--p-accent); font-weight: 700; display: grid; place-items: center; flex: none; font-size: 12px; }
+    .item .t { flex: 1; }
+    .item .n svg { width: 14px; height: 14px; }
+    .item .en { direction: ltr; text-align: right; font-weight: 700; font-size: 14.5px; color: #15283C; }
+    .item .ar { color: #4A5C6E; font-size: 12.5px; }
+    .item .d { color: #4A5C6E; font-size: 12px; margin-top: 2px; }
+    .eye { display: inline-block; font-size: 10.5px; font-weight: 700; border-radius: 5px; padding: 1px 7px; margin-inline: 0 7px; direction: ltr; }
+    .eye.od { background: #E3EDFA; color: #2563A8; } .eye.os { background: #FBE6E6; color: #B83A3A; } .eye.ou { background: #ECE8F8; color: #5B4AA8; }
+
+    /* tables */
+    table { width: 100%; border-collapse: separate; border-spacing: 0; margin: 4px 0 12px; border: 1px solid #D5DEE6; border-radius: 10px; overflow: hidden; }
+    th, td { padding: 7px 9px; text-align: center; border-bottom: 1px solid #E6ECF1; border-inline-start: 1px solid #E6ECF1; }
+    tr > :first-child { border-inline-start: 0; } tr:last-child > * { border-bottom: 0; }
+    th { background: var(--p-tint); font-weight: 600; font-size: 11.5px; color: #3E5266; }
     .od { color: #2563A8; } .os { color: #B83A3A; }
-    .rx { font-size: 30px; font-weight: 700; color: var(--p-accent); font-family: serif; margin: 4px 0; }
+    table.rhead td { text-align: start; }
+    .rx { font-size: 26px; font-weight: 700; color: var(--p-accent); font-family: Georgia, serif; line-height: 1; margin: 2px 0 8px; }
     .med { padding: 8px 0; border-bottom: 1px dashed #DCE4EA; }
-    .med b { font-size: 15px; }
-    .sign { display: flex; justify-content: space-between; margin-top: 46px; padding-top: 8px; }
-    .sign div { border-top: 1px solid #8A99A8; padding-top: 6px; min-width: 200px; text-align: center; color: #5E6F80; }
-    .foot { margin-top: 26px; text-align: center; font-size: 10.5px; color: #8A99A8; border-top: 1px solid #E3E9EE; padding-top: 6px; }
+
+    /* closing */
+    .end { margin-top: auto; padding-top: 22px; }
+    .sign { display: flex; justify-content: space-between; align-items: flex-end; gap: 24px; break-inside: avoid; }
+    .sign .doc-sig { min-width: 64mm; }
+    .sign .doc-sig .line { border-bottom: 1px solid #8A99A8; height: 34px; margin-bottom: 4px; }
+    .sign .doc-sig b { display: block; color: #15283C; font-size: 13px; }
+    .sign .doc-sig small { color: #6B7C8D; font-size: 11px; }
+    .sign .stamp { width: 34mm; height: 34mm; border: 1.5px dashed #B6C3CF; border-radius: 50%; display: grid; place-items: center; color: #9AA9B7; font-size: 11px; }
+    .foot { margin-top: 14px; display: flex; justify-content: space-between; gap: 12px; font-size: 9.5px; color: #7D8E9E; border-top: 1px solid #E1E8EE; padding-top: 6px; }
     .ltr { direction: ltr; unicode-bidi: isolate; display: inline-block; }
+    .muted { color: #6B7C8D; }
     /* thermal ticket */
     body.ticket { width: var(--t-w); font-size: 12px; }
     body.ticket .t-kind { text-align: center; font-weight: 700; font-size: 14px; }
@@ -539,23 +585,62 @@
     body.ticket .t-row { display: flex; justify-content: space-between; gap: 8px; border-bottom: 1px dotted #999; padding: 3px 0; }
     body.ticket .t-foot { text-align: center; border-top: 1px dashed #000; margin-top: 8px; padding-top: 6px; font-size: 11px; }`;
 
-  B.letterhead = function (titleAr, titleEn) {
+  B.letterhead = function (titleAr, titleEn, meta) {
+    meta = meta || {};
+    const now = new Date();
+    const docMeta = `<div class="doc-meta">${meta.no ? `<span>رقم المستند</span><b class="ltr">${B.esc(meta.no)}</b>` : ''}
+      <span>التاريخ</span><b>${B.fmtDate(now)} • <span class="ltr">${B.fmtTime(now)}</span></b></div>`;
     if (C.printPreprinted) {
       // Paper with a ready-printed header: leave the space empty, keep only the document title
       return `<div class="pp-space" style="height:${Math.max(0, +C.printTopSpace || 0)}mm"></div>
-        <div class="pp-title"><div class="doc-ar">${B.esc(titleAr || '')}</div><div class="doc-en">${B.esc(titleEn || '')}</div></div>`;
+        <div class="pp-title"><div><div class="doc-ar">${B.esc(titleAr || '')}</div><div class="doc-en">${B.esc(titleEn || '')}</div></div>
+        <div class="muted" style="font-size:11px">${meta.no ? `رقم <span class="ltr">${B.esc(meta.no)}</span> • ` : ''}${B.fmtDate(now)}</div></div>`;
     }
-    const contact = [C.phone, C.address].filter(Boolean).map(B.esc).join(' • ');
-    return `<div class="lh">${C.printShowLogo !== false ? B.mark() : ''}
-      <div><div class="c-name">${B.esc(C.clinicName)}</div>${C.printHeaderLine ? `<div class="c-line">${B.esc(C.printHeaderLine)}</div>` : ''}<div class="c-sub">${B.esc(C.clinicNameEn)}${contact ? '<br>' + contact : ''}</div></div>
-      <div class="doc"><div class="doc-ar">${B.esc(titleAr || '')}</div><div class="doc-en">${B.esc(titleEn || '')}</div></div></div>`;
+    return `<header class="lh">
+      <div class="lh-brand">${C.printShowLogo !== false ? B.mark() : ''}
+        <div><div class="c-name">${B.esc(C.clinicName)}</div>${C.clinicNameEn ? `<div class="c-en">${B.esc(C.clinicNameEn)}</div>` : ''}
+        ${C.printHeaderLine ? `<div class="c-line">${B.esc(C.printHeaderLine)}</div>` : ''}</div></div>
+      <div class="lh-doc"><div class="doc-ar">${B.esc(titleAr || '')}</div><div class="doc-en">${B.esc(titleEn || '')}</div>${docMeta}</div>
+    </header>`;
+  };
+  /** Patient panel at the top of every medical document. extra = [[label, value, wide?], …] */
+  B.patientPanel = function (p, extra) {
+    p = p || {};
+    const age = [p.Age ? p.Age + ' سنة' : '', p.Gender || ''].filter(Boolean).join(' • ') || '—';
+    const ins = p.InsuranceType === 'تأمين' ? (p.InsuranceCompany || 'تأمين') : 'نقدي';
+    const cells = [
+      ['اسم المريض', B.esc(p.FullName || '—'), 'wide name'],
+      ['رقم الملف', `<span class="ltr">${B.esc(p.PatientID || '—')}</span>`],
+      ['السن / النوع', B.esc(age)],
+      ['الموبايل', `<span class="ltr">${B.esc(p.Mobile1 || '—')}</span>`],
+      ['الحساب', B.esc(ins)],
+      ...(extra || []).map(([l, v, w]) => [l, v, w ? 'wide' : ''])
+    ];
+    // fill the last row so the grid stays square
+    let used = cells.reduce((n, c) => n + (String(c[2] || '').includes('wide') ? 2 : 1), 0);
+    while (used % 4) { cells.push(['', '', '']); used++; }
+    return `<section class="pt">${cells.map(([l, v, cls]) => `<div class="${cls || ''}">${l ? `<small>${l}</small><b>${v}</b>` : ''}</div>`).join('')}</section>`;
+  };
+  /** Multi-line text where each line follows its own language direction (Arabic / English) */
+  B.lines = (t) => String(t || '').split('\n').map((l) => `<div dir="auto" style="text-align:start">${B.esc(l) || '&nbsp;'}</div>`).join('');
+  /** A titled section */
+  B.sec = function (title, html) { return html ? `<section class="sec"><div class="sec-h">${B.esc(title)}</div><div class="sec-b">${html}</div></section>` : ''; };
+  B.drName = (n) => 'د. ' + String(n || '').replace(/^\s*(د\.?|دكتور)\s*/, '');
+  B.eyeText = (eye) => B.eyeTag(eye) + B.esc(String(eye || '').replace(/\s*\((OD|OS|OU)\)\s*/i, '').replace(/\s*(فقط|معاً)\s*$/, ''));
+  B.eyeTag = function (eye) {
+    const e = String(eye || '');
+    const k = /OU|العينين/i.test(e) ? 'ou' : /OS|اليسرى|شمال/i.test(e) ? 'os' : /OD|اليمنى|يمين/i.test(e) ? 'od' : '';
+    return k ? `<span class="eye ${k}">${k.toUpperCase()}</span>` : (e ? `<span class="eye">${B.esc(e)}</span>` : '');
   };
   /** Signature + stamp boxes and the footer line, as set in هوية المركز ← المطبوعات */
-  B.printEnd = function (doctorName) {
+  B.printEnd = function (doctorName, doctorTitle) {
     const sign = C.printSignature !== false
-      ? `<div class="sign"><div>${doctorName ? 'توقيع الطبيب<br><b>' + B.esc(doctorName) + '</b>' : 'التوقيع'}</div><div>ختم المركز</div></div>` : '';
-    const foot = C.printPreprinted ? '' : `<div class="foot">${B.esc(C.printFooter || (C.clinicName + ' • ' + C.systemNameEn))}</div>`;
-    return sign + foot;
+      ? `<div class="sign"><div class="doc-sig"><div class="line"></div>${doctorName ? `<b>${B.esc(B.drName(doctorName))}</b>` : '<b>التوقيع</b>'}<small>${B.esc(doctorTitle || 'توقيع الطبيب')}</small></div>
+         <div class="stamp">ختم المركز</div></div>` : '';
+    const contact = [C.address, C.phone].filter(Boolean).map(B.esc).join(' • ');
+    const foot = C.printPreprinted ? '' : `<div class="foot"><span>${B.esc(C.printFooter || contact || C.clinicName)}</span>
+      <span>طُبع بواسطة ${B.esc((B.user && B.user.FullName) || '')} • ${B.fmtDate(new Date())} <span class="ltr">${B.fmtTime(new Date())}</span></span></div>`;
+    return `<div class="end">${sign}${foot}</div>`;
   };
   /** Header of a thermal ticket */
   B.ticketHead = function () {
@@ -574,9 +659,16 @@
     f.style.cssText = 'position:fixed;width:0;height:0;border:0;inset-inline-start:-9999px;';
     document.body.appendChild(f);
     const tw = +C.ticketWidth === 58 ? 58 : 80;
-    const pageCss = (opts.ticket ? `@page { size: ${tw}mm auto; margin: 2mm; }` : `@page { size: ${C.printPaper === 'A5' ? 'A5' : 'A4'}; margin: ${C.printPaper === 'A5' ? 9 : 14}mm; }`)
-      + `:root { --p-accent: ${C.primaryColor || '#0E7C86'}; --p-ink: ${C.sidebarColor || '#0B2239'}; --t-w: ${tw - 4}mm; }`
-      + (C.printPaper === 'A5' && !opts.ticket ? 'body { font-size: 12px; } .sign { margin-top: 30px; }' : '');
+    const a5 = C.printPaper === 'A5';
+    // margin 0 hides the browser's own date / title / URL lines; the sheet has its own padding
+    const pageCss = (opts.ticket ? `@page { size: ${tw}mm auto; margin: 2mm; }` : `@page { size: ${a5 ? 'A5' : 'A4'}; margin: 0; }`)
+      + `:root { --p-accent: ${C.primaryColor || '#0E7C86'}; --p-ink: ${C.sidebarColor || '#0B2239'}; --p-tint: ${hexMix(C.primaryColor || '#0E7C86', 'white', 0.92)};
+         --t-w: ${tw - 4}mm; --p-h: ${a5 ? '210mm' : '297mm'}; --p-pad: ${a5 ? '9mm 10mm 8mm' : '14mm 15mm 10mm'}; }`
+      + (a5 && !opts.ticket ? 'body { font-size: 11.5px; } .pt { grid-template-columns: repeat(4, minmax(0,1fr)); } .lh-doc { min-width: 48mm; } .sign .stamp { width: 26mm; height: 26mm; }' : '');
+    if (!opts.ticket && !/class="sheet"/.test(bodyHtml)) {
+      const wm = C.printPreprinted ? '' : `<div class="wm">${B.mark()}</div>`;
+      bodyHtml = `<main class="sheet">${wm}${bodyHtml}</main>`;
+    }
     const doc = f.contentDocument;
     doc.open();
     doc.write(`<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><title>${B.esc(opts.title || C.clinicName)}</title>
