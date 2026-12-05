@@ -925,3 +925,14 @@ details.adv summary { cursor: pointer; font-weight: 700; color: var(--heading); 
 .chart .ref-grid > .stack > .field { flex: 1; }
 .chart .ref-grid .eye-card .input { padding-inline: 6px; text-align: center; }
 @container (max-width: 640px) { .chart .ref-grid { grid-template-columns: minmax(0, 1fr); } }
+
+/* paper size picker */
+.paper-pick { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.paper-pick button { border: 1.5px solid var(--line); background: var(--panel); border-radius: 16px; padding: 16px 10px 12px; display: flex; flex-direction: column; align-items: center; gap: 4px;
+  cursor: pointer; font: inherit; color: var(--text); }
+.paper-pick button:hover, .paper-pick button:focus-visible { border-color: var(--iris); outline: none; box-shadow: var(--focus); }
+.paper-pick b { font-size: 18px; color: var(--heading); }
+.paper-pick small { color: var(--muted); }
+.paper { display: block; border: 2px solid var(--iris); border-radius: 4px; background: var(--iris-50); margin-bottom: 6px; }
+.paper.a4 { width: 42px; height: 59px; }
+.paper.a5 { width: 42px; height: 30px; margin-top: 29px; }

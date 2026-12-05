@@ -47,7 +47,7 @@ window.BEGOL_CONFIG = {
   tvClinicText: 'رقم {الرقم}، {الاسم}، تفضل إلى {القسم}، {الطبيب}',
 
   // Printouts (reports / prescriptions)
-  printPaper: 'A4',         // 'A4' | 'A5'
+  printPaper: 'ask',        // 'ask' (choose before each print) | 'A4' | 'A5'
   printShowLogo: true,
   printHeaderLine: '',      // extra line under the center name (specialities, licence…)
   printFooter: '',          // line at the bottom of every report

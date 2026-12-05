@@ -688,7 +688,7 @@
     brandTheme = c.theme || 'light';
     B.$$('#bTheme [data-theme-opt]').forEach((b) => b.classList.toggle('active', b.dataset.themeOpt === brandTheme));
     set('bTvRepeat', String(c.tvRepeat || 2)); set('bTvVoice', c.tvVoice === false ? '0' : '1'); set('bTvTicker', c.tvTicker);
-    set('bPaper', c.printPaper === 'A5' ? 'A5' : 'A4'); set('bHeaderLine', c.printHeaderLine); set('bPrintFooter', c.printFooter);
+    set('bPaper', c.printPaper === 'A5' || c.printPaper === 'A4' ? c.printPaper : 'ask'); set('bHeaderLine', c.printHeaderLine); set('bPrintFooter', c.printFooter);
     $('#bPrintLogo').checked = c.printShowLogo !== false; $('#bPrintSign').checked = c.printSignature !== false;
     $('#bPreprinted').checked = !!c.printPreprinted; set('bTopSpace', c.printTopSpace ?? 40);
     $('#bTopSpaceWrap').hidden = !c.printPreprinted;
@@ -716,7 +716,7 @@
       deptLabels,
       theme: brandTheme,
       tvRepeat: +v('bTvRepeat') || 2, tvVoice: v('bTvVoice') !== '0', tvTicker: v('bTvTicker'),
-      printPaper: v('bPaper') === 'A5' ? 'A5' : 'A4', printHeaderLine: v('bHeaderLine'), printFooter: v('bPrintFooter'),
+      printPaper: ['A4', 'A5'].includes(v('bPaper')) ? v('bPaper') : 'ask', printHeaderLine: v('bHeaderLine'), printFooter: v('bPrintFooter'),
       printShowLogo: $('#bPrintLogo').checked, printSignature: $('#bPrintSign').checked,
       printPreprinted: $('#bPreprinted').checked, printTopSpace: Math.min(120, Math.max(0, +v('bTopSpace') || 0)),
       ticketWidth: +v('bTicketWidth') === 58 ? 58 : 80, ticketNote: v('bTicketNote'), ticketShowLogo: $('#bTicketLogo').checked
@@ -754,12 +754,13 @@
     brandTheme = b.dataset.themeOpt;
     B.$$('#bTheme [data-theme-opt]').forEach((x) => x.classList.toggle('active', x === b));
   });
+  $('#bPaperReset').addEventListener('click', () => { localStorage.removeItem('begol-paper'); B.toast('هيسألك عن حجم الورق تاني على الجهاز ده', 'success'); });
   $('#bPreprinted').addEventListener('change', () => { $('#bTopSpaceWrap').hidden = !$('#bPreprinted').checked; });
   // Print previews use the values in the form (before saving)
   function withDraft(fn) {
     let d; try { d = collectBrand(); } catch (e) { B.toast(e.message, 'warn'); return; }
     const keep = {}; Object.keys(d).forEach((k) => { keep[k] = C[k]; C[k] = d[k]; });
-    try { fn(); } finally { Object.assign(C, keep); }
+    Promise.resolve().then(fn).finally(() => Object.assign(C, keep));
   }
   const SAMPLE_P = { FullName: 'محمد أحمد علي حسن', PatientID: 1024, Age: 45, Gender: 'ذكر', Mobile1: '01012345678', InsuranceType: 'نقدي' };
   $('#bPreviewRx').addEventListener('click', () => withDraft(() => B.print(`${B.letterhead('روشتة علاجية', 'PRESCRIPTION', { no: 'Q-261205-12' })}${B.patientPanel(SAMPLE_P)}

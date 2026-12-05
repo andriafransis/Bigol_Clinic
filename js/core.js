@@ -652,19 +652,64 @@
     return lines.length ? `<div class="t-foot">${lines.join('<br>')}</div>` : '';
   };
 
-  B.print = function (bodyHtml, opts) {
+  /** Paper size for medical documents: the centre's setting, or ask the user each time (A4 / A5). */
+  B.pickPaper = function () {
+    const fixed = C.printPaper === 'A4' || C.printPaper === 'A5' ? C.printPaper : null;
+    if (fixed) return Promise.resolve(fixed);
+    const mine = localStorage.getItem('begol-paper');
+    if (mine === 'A4' || mine === 'A5') return Promise.resolve(mine);
+    return new Promise((resolve) => {
+      const d = document.createElement('dialog');
+      d.className = 'modal narrow';
+      d.innerHTML = `
+        <div class="modal-head"><div class="modal-title">${B.icon('printer')}حجم الورق</div></div>
+        <div class="modal-body stack">
+          <div class="paper-pick">
+            <button type="button" data-paper="A4"><span class="paper a4"></span><b>A4</b><small>ورقة كاملة</small></button>
+            <button type="button" data-paper="A5"><span class="paper a5"></span><b>A5</b><small>نص ورقة</small></button>
+          </div>
+          <label class="check"><input type="checkbox" data-remember>افتكر اختياري على الجهاز ده</label>
+        </div>
+        <div class="modal-foot"><button type="button" class="btn" data-cancel>إلغاء</button></div>`;
+      document.body.appendChild(d);
+      const done = (v) => { d.close(); d.remove(); resolve(v); };
+      d.addEventListener('click', (e) => {
+        const b = e.target.closest('[data-paper]');
+        if (b) { if (d.querySelector('[data-remember]').checked) localStorage.setItem('begol-paper', b.dataset.paper); done(b.dataset.paper); }
+        else if (e.target.closest('[data-cancel]') || e.target === d) done(null);
+      });
+      d.addEventListener('cancel', (e) => { e.preventDefault(); done(null); });
+      d.showModal();
+      d.querySelector('[data-paper="A4"]').focus();
+    });
+  };
+
+  B.print = async function (bodyHtml, opts) {
     opts = opts || {};
+    if (!opts.ticket && !opts.paper) {
+      const paper = await B.pickPaper();
+      if (!paper) return;
+      opts.paper = paper;
+    }
     const f = document.createElement('iframe');
     f.setAttribute('aria-hidden', 'true');
     f.style.cssText = 'position:fixed;width:0;height:0;border:0;inset-inline-start:-9999px;';
     document.body.appendChild(f);
     const tw = +C.ticketWidth === 58 ? 58 : 80;
-    const a5 = C.printPaper === 'A5';
+    const a5 = opts.paper === 'A5';
     // margin 0 hides the browser's own date / title / URL lines; the sheet has its own padding
     const pageCss = (opts.ticket ? `@page { size: ${tw}mm auto; margin: 2mm; }` : `@page { size: ${a5 ? 'A5' : 'A4'}; margin: 0; }`)
       + `:root { --p-accent: ${C.primaryColor || '#0E7C86'}; --p-ink: ${C.sidebarColor || '#0B2239'}; --p-tint: ${hexMix(C.primaryColor || '#0E7C86', 'white', 0.92)};
          --t-w: ${tw - 4}mm; --p-h: ${a5 ? '210mm' : '297mm'}; --p-pad: ${a5 ? '9mm 10mm 8mm' : '14mm 15mm 10mm'}; }`
-      + (a5 && !opts.ticket ? 'body { font-size: 11.5px; } .pt { grid-template-columns: repeat(4, minmax(0,1fr)); } .lh-doc { min-width: 48mm; } .sign .stamp { width: 26mm; height: 26mm; }' : '');
+      + (a5 && !opts.ticket ? `body { font-size: 11px; line-height: 1.55; }
+          .lh { grid-template-columns: 1fr; gap: 8px; } .lh-brand svg, .lh-brand img { width: 40px; height: 40px; } .lh .c-name { font-size: 15.5px; }
+          .lh-doc { min-width: 0; display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 6px 10px; }
+          .lh-doc .doc-meta { margin-top: 0; } .lh-doc .doc-ar { font-size: 14px; }
+          .pt { grid-template-columns: repeat(2, minmax(0, 1fr)); } .pt > div { border-inline-start: 0; } .pt > div:nth-child(2n) { border-inline-start: 1px solid #E6ECF1; }
+          .pt > div:empty { display: none; } .pt > div.wide { grid-column: 1 / -1; } .pt b { font-size: 12px; } .pt .name b { font-size: 13.5px; }
+          .item { padding: 7px 9px; } .item .en { font-size: 13px; } .rx { font-size: 21px; }
+          .sign .doc-sig { min-width: 46mm; } .sign .stamp { width: 24mm; height: 24mm; font-size: 9.5px; } .end { padding-top: 14px; }
+          .foot { font-size: 8.5px; } .wm svg, .wm img { width: 70%; }` : '');
     if (!opts.ticket && !/class="sheet"/.test(bodyHtml)) {
       const wm = C.printPreprinted ? '' : `<div class="wm">${B.mark()}</div>`;
       bodyHtml = `<main class="sheet">${wm}${bodyHtml}</main>`;
