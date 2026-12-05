@@ -22,6 +22,11 @@
   $('#cmbDocFilter').innerHTML = '<option value="">كل الحالات</option>' +
     doctorsList.map((d) => `<option value="${esc(d.FullName)}">${d.FullName === me.FullName ? 'مرضاي فقط' : 'د. ' + esc(d.FullName)}</option>`).join('');
   $('#cmbDocFilter').value = localStorage.getItem('begol-docfilter') ?? (isDoctor && me.RoleName !== 'Resident' ? me.FullName : '');
+  const asDoc = new URLSearchParams(location.search).get('as');
+  if (asDoc && me.IsAdmin) {
+    $('#cmbDocFilter').value = asDoc;
+    B.toast(`بتشوف دلوقتي شاشة د. ${asDoc} زي ما هي قدامه`, 'info');
+  }
   if (![...$('#cmbDocFilter').options].some((o) => o.value === $('#cmbDocFilter').value)) $('#cmbDocFilter').value = '';
 
   // ------------------------------------------------------------------
@@ -385,8 +390,7 @@
     return `<div class="meta"><div><b>المريض:</b> ${esc(p.FullName)}</div><div><b>رقم الملف:</b> <span class="ltr">${p.PatientID}</span></div>
       <div><b>السن:</b> ${esc(p.Age || '—')}</div><div><b>التاريخ:</b> ${B.fmtDate(new Date())}</div></div>`;
   }
-  const signBlock = () => `<div class="sign"><div>توقيع الطبيب<br><b>${esc(me.FullName)}</b></div><div>ختم المركز</div></div>
-    <div class="foot">${esc(C.clinicName)} • ${esc(C.systemNameEn)}</div>`;
+  const signBlock = () => B.printEnd(me.FullName);
 
   $('#btnPrintRx').addEventListener('click', () => {
     if (!state.meds.length) { B.toast('أضف الأدوية للروشتة أولاً', 'warn'); return; }

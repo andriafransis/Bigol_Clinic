@@ -25,6 +25,7 @@
     <div><div style="font-weight:700;font-size:22px" id="tvClinic"></div><div class="muted" id="tvDate"></div></div>
     <div class="tv-clock num" id="tvClock">--:--</div>
     <div class="row tv-controls" style="gap:6px">
+      <span class="tv-warn" id="voiceWarn" hidden title="ثبّت صوتاً عربياً أو استخدم متصفح Microsoft Edge">لا يوجد صوت عربي على الجهاز: النداء بالجرس فقط</span>
       <button class="btn btn-sm btn-dark" id="btnSound" data-i="tv">تفعيل الصوت</button>
       <button class="btn btn-sm btn-dark" id="btnFull" data-i="maximize">ملء الشاشة</button>
       <a class="btn btn-sm btn-dark" id="btnBack" href="#" data-i="arrow-left">رجوع</a>
@@ -37,6 +38,29 @@
     </section>
     <section class="stack" id="tvLists"></section>
   </div>
+  <div class="tv-ticker" id="tvTicker" hidden><span id="tvTickerText"></span></div>
 </main>
+
+<!-- Full-screen call announcement -->
+<div class="tv-call" id="tvCall" aria-live="assertive" role="status">
+  <div class="tv-call-card">
+    <div class="tv-call-label">نداء</div>
+    <div class="tv-call-code" id="tvCallCode"></div>
+    <div class="tv-call-name" id="tvCallName" hidden></div>
+    <div class="tv-call-to">تفضل إلى</div>
+    <div class="tv-call-place" id="tvCallPlace"></div>
+    <div class="tv-call-sub" id="tvCallSub"></div>
+  </div>
+</div>
+
+<!-- Browsers need one click before they may play sound -->
+<div class="tv-gate" id="tvGate" hidden>
+  <div class="tv-gate-card">
+    <div class="tv-gate-icon" data-i="tv"></div>
+    <div class="tv-gate-title">اضغط في أي مكان لتشغيل الشاشة بالصوت</div>
+    <div class="tv-gate-sub">المتصفح بيطلب ضغطة واحدة قبل تشغيل صوت النداء. بعدها الشاشة تشتغل لوحدها.</div>
+    <button type="button" class="btn btn-dark btn-sm" id="btnGateMute">تشغيل بدون صوت</button>
+  </div>
+</div>
 </body>
 </html>

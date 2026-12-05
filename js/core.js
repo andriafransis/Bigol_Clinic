@@ -29,6 +29,9 @@
     phone: '<path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.13.96.36 1.9.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.91.34 1.85.57 2.81.7A2 2 0 0 1 22 16.92z"/>',
     tv: '<rect width="20" height="15" x="2" y="7" rx="2"/><path d="m17 2-5 5-5-5"/>',
     shield: '<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>',
+    moon: '<path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/>',
+    sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/>',
+    monitor: '<rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/>',
     logout: '<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="m16 17 5-5-5-5"/><path d="M21 12H9"/>',
     save: '<path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><path d="M17 21v-8H7v8"/><path d="M7 3v5h8"/>',
     edit: '<path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/>',
@@ -205,24 +208,38 @@
   // ------------------------------------------------------------------
   const BRAND_KEYS = ['clinicName', 'clinicNameEn', 'systemName', 'systemNameEn', 'developer', 'phone', 'address',
     'ticketFooter', 'logo', 'primaryColor', 'sidebarColor', 'currency', 'slotStart', 'slotEnd', 'slotStep', 'counters',
-    'dilationMinutes', 'deptLabels'];
+    'dilationMinutes', 'deptLabels', 'theme', 'tvRepeat', 'tvVoice', 'tvTicker',
+    'printPaper', 'printShowLogo', 'printHeaderLine', 'printFooter', 'printSignature', 'printPreprinted', 'printTopSpace',
+    'ticketWidth', 'ticketShowLogo', 'ticketNote'];
   const DEFAULT_LABELS = Object.fromEntries(C.departments.map((d) => [d.id, d.label]));
   B.DEFAULTS = Object.fromEntries(BRAND_KEYS.map((k) => [k, k === 'deptLabels' ? { ...DEFAULT_LABELS } : JSON.parse(JSON.stringify(C[k] ?? ''))]));
 
   function hexMix(hex, target, amount) {
     const h = String(hex || '').replace('#', '');
     if (!/^[0-9a-f]{6}$/i.test(h)) return hex;
-    const t = target === 'white' ? 255 : 0;
-    const c = [0, 2, 4].map((i) => Math.round(parseInt(h.substr(i, 2), 16) * (1 - amount) + t * amount));
+    const tg = target === 'white' ? 'ffffff' : target === 'black' ? '000000' : String(target).replace('#', '');
+    const c = [0, 2, 4].map((i) => Math.round(parseInt(h.substr(i, 2), 16) * (1 - amount) + parseInt(tg.substr(i, 2), 16) * amount));
     return '#' + c.map((x) => x.toString(16).padStart(2, '0')).join('');
   }
+  B.themeMode = function () {
+    const mine = localStorage.getItem('begol-theme');
+    const mode = mine || C.theme || 'light';
+    if (mode === 'auto') return window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+    return mode === 'dark' ? 'dark' : 'light';
+  };
+  B.setMyTheme = function (mode) {
+    if (mode) localStorage.setItem('begol-theme', mode); else localStorage.removeItem('begol-theme');
+    applyTheme();
+  };
   function applyTheme() {
+    document.documentElement.setAttribute('data-theme', B.themeMode());
     const r = document.documentElement.style;
     if (C.primaryColor) {
       r.setProperty('--iris', C.primaryColor);
-      r.setProperty('--iris-600', hexMix(C.primaryColor, 'black', 0.18));
-      r.setProperty('--iris-50', hexMix(C.primaryColor, 'white', 0.9));
-      r.setProperty('--iris-100', hexMix(C.primaryColor, 'white', 0.78));
+      const dark = B.themeMode() === 'dark';
+      r.setProperty('--iris-600', dark ? hexMix(C.primaryColor, 'white', 0.45) : hexMix(C.primaryColor, 'black', 0.18));
+      r.setProperty('--iris-50', dark ? hexMix(C.primaryColor, '#0A1724', 0.78) : hexMix(C.primaryColor, 'white', 0.9));
+      r.setProperty('--iris-100', dark ? hexMix(C.primaryColor, '#0A1724', 0.6) : hexMix(C.primaryColor, 'white', 0.78));
     }
     if (C.sidebarColor) {
       r.setProperty('--ink', C.sidebarColor);
@@ -258,6 +275,7 @@
     } catch (e) { /* offline or table not created yet → defaults / cache */ }
   };
   try { B.applySettings(JSON.parse(localStorage.getItem('begol-settings') || 'null')); } catch (e) { /* ignore */ }
+  applyTheme();
   document.addEventListener('DOMContentLoaded', () => B.fillBrand());
 
   B.errMsg = function (err) {
@@ -460,31 +478,35 @@
     @page { size: A4; margin: 14mm; }
     * { box-sizing: border-box; }
     body { font-family: "IBM Plex Sans Arabic", "Segoe UI", Tahoma, sans-serif; color: #13263A; margin: 0; font-size: 13.5px; line-height: 1.7; }
-    .lh { display: flex; align-items: center; gap: 14px; border-bottom: 2px solid #0B2239; padding-bottom: 12px; margin-bottom: 16px; }
-    .lh svg, .lh img { width: 46px; height: 46px; color: #0E7C86; object-fit: contain; }
-    .lh .c-name { font-size: 20px; font-weight: 700; color: #0B2239; }
+    .lh { display: flex; align-items: center; gap: 14px; border-bottom: 2px solid var(--p-ink); padding-bottom: 12px; margin-bottom: 16px; }
+    .lh svg, .lh img { width: 46px; height: 46px; color: var(--p-accent); object-fit: contain; }
+    .lh .c-name { font-size: 20px; font-weight: 700; color: var(--p-ink); }
+    .lh .c-line { font-size: 12.5px; color: var(--p-accent); font-weight: 600; }
     .lh .c-sub { font-size: 12px; color: #5E6F80; }
     .lh .doc { margin-inline-start: auto; text-align: end; }
-    .lh .doc-ar { font-size: 16px; font-weight: 700; color: #0B2239; }
+    .lh .doc-ar { font-size: 16px; font-weight: 700; color: var(--p-ink); }
+    .pp-space { display: block; }
+    .pp-title { text-align: center; margin-bottom: 14px; } .pp-title .doc-ar { font-size: 18px; font-weight: 700; color: var(--p-ink); } .pp-title .doc-en { font-size: 11px; color: #5E6F80; letter-spacing: .04em; }
     .lh .doc-en { font-size: 11px; color: #5E6F80; letter-spacing: .04em; }
     .meta { display: grid; grid-template-columns: repeat(2, 1fr); gap: 4px 20px; padding: 10px 14px; background: #F3F6F8; border-radius: 8px; margin-bottom: 14px; }
     .meta b { color: #5E6F80; font-weight: 600; }
     .box { border: 1px solid #DCE4EA; border-radius: 8px; padding: 12px 14px; margin-bottom: 12px; }
-    .box h4 { margin: 0 0 6px; font-size: 13px; color: #0E7C86; }
+    .box h4 { margin: 0 0 6px; font-size: 13px; color: var(--p-accent); }
     .pre { white-space: pre-wrap; }
     table { width: 100%; border-collapse: collapse; margin: 6px 0 12px; }
     th, td { border: 1px solid #DCE4EA; padding: 7px 9px; text-align: center; }
     th { background: #F3F6F8; font-weight: 600; }
     .od { color: #2563A8; } .os { color: #B83A3A; }
-    .rx { font-size: 30px; font-weight: 700; color: #0E7C86; font-family: serif; margin: 4px 0; }
+    .rx { font-size: 30px; font-weight: 700; color: var(--p-accent); font-family: serif; margin: 4px 0; }
     .med { padding: 8px 0; border-bottom: 1px dashed #DCE4EA; }
     .med b { font-size: 15px; }
     .sign { display: flex; justify-content: space-between; margin-top: 46px; padding-top: 8px; }
     .sign div { border-top: 1px solid #8A99A8; padding-top: 6px; min-width: 200px; text-align: center; color: #5E6F80; }
-    .foot { margin-top: 26px; text-align: center; font-size: 10.5px; color: #8A99A8; }
+    .foot { margin-top: 26px; text-align: center; font-size: 10.5px; color: #8A99A8; border-top: 1px solid #E3E9EE; padding-top: 6px; }
     .ltr { direction: ltr; unicode-bidi: isolate; display: inline-block; }
     /* thermal ticket */
-    body.ticket { width: 76mm; font-size: 12px; }
+    body.ticket { width: var(--t-w); font-size: 12px; }
+    body.ticket .t-kind { text-align: center; font-weight: 700; font-size: 14px; }
     body.ticket .t-head { text-align: center; border-bottom: 1px dashed #000; padding-bottom: 6px; }
     body.ticket .t-num { border: 2px solid #000; border-radius: 10px; text-align: center; margin: 8px 0; padding: 4px; }
     body.ticket .t-num div:last-child { font-size: 42px; font-weight: 800; line-height: 1.1; }
@@ -492,10 +514,31 @@
     body.ticket .t-foot { text-align: center; border-top: 1px dashed #000; margin-top: 8px; padding-top: 6px; font-size: 11px; }`;
 
   B.letterhead = function (titleAr, titleEn) {
+    if (C.printPreprinted) {
+      // Paper with a ready-printed header: leave the space empty, keep only the document title
+      return `<div class="pp-space" style="height:${Math.max(0, +C.printTopSpace || 0)}mm"></div>
+        <div class="pp-title"><div class="doc-ar">${B.esc(titleAr || '')}</div><div class="doc-en">${B.esc(titleEn || '')}</div></div>`;
+    }
     const contact = [C.phone, C.address].filter(Boolean).map(B.esc).join(' • ');
-    return `<div class="lh">${B.mark()}
-      <div><div class="c-name">${B.esc(C.clinicName)}</div><div class="c-sub">${B.esc(C.clinicNameEn)}${contact ? '<br>' + contact : ''}</div></div>
+    return `<div class="lh">${C.printShowLogo !== false ? B.mark() : ''}
+      <div><div class="c-name">${B.esc(C.clinicName)}</div>${C.printHeaderLine ? `<div class="c-line">${B.esc(C.printHeaderLine)}</div>` : ''}<div class="c-sub">${B.esc(C.clinicNameEn)}${contact ? '<br>' + contact : ''}</div></div>
       <div class="doc"><div class="doc-ar">${B.esc(titleAr || '')}</div><div class="doc-en">${B.esc(titleEn || '')}</div></div></div>`;
+  };
+  /** Signature + stamp boxes and the footer line, as set in هوية المركز ← المطبوعات */
+  B.printEnd = function (doctorName) {
+    const sign = C.printSignature !== false
+      ? `<div class="sign"><div>${doctorName ? 'توقيع الطبيب<br><b>' + B.esc(doctorName) + '</b>' : 'التوقيع'}</div><div>ختم المركز</div></div>` : '';
+    const foot = C.printPreprinted ? '' : `<div class="foot">${B.esc(C.printFooter || (C.clinicName + ' • ' + C.systemNameEn))}</div>`;
+    return sign + foot;
+  };
+  /** Header of a thermal ticket */
+  B.ticketHead = function () {
+    const logo = C.ticketShowLogo !== false && C.logo ? `<img src="${String(C.logo).replace(/"/g, '')}" style="width:42px;height:42px;object-fit:contain"><br>` : '';
+    return `<div class="t-head">${logo}<div style="font-weight:800;font-size:15px">${B.esc(C.clinicName)}</div><div>${B.fmtDateTime(new Date())}</div></div>`;
+  };
+  B.ticketFoot = function (note) {
+    const lines = [note, C.ticketFooter, C.phone].filter(Boolean).map(B.esc);
+    return lines.length ? `<div class="t-foot">${lines.join('<br>')}</div>` : '';
   };
 
   B.print = function (bodyHtml, opts) {
@@ -504,7 +547,10 @@
     f.setAttribute('aria-hidden', 'true');
     f.style.cssText = 'position:fixed;width:0;height:0;border:0;inset-inline-start:-9999px;';
     document.body.appendChild(f);
-    const pageCss = opts.ticket ? '@page { size: 80mm auto; margin: 2mm; }' : '';
+    const tw = +C.ticketWidth === 58 ? 58 : 80;
+    const pageCss = (opts.ticket ? `@page { size: ${tw}mm auto; margin: 2mm; }` : `@page { size: ${C.printPaper === 'A5' ? 'A5' : 'A4'}; margin: ${C.printPaper === 'A5' ? 9 : 14}mm; }`)
+      + `:root { --p-accent: ${C.primaryColor || '#0E7C86'}; --p-ink: ${C.sidebarColor || '#0B2239'}; --t-w: ${tw - 4}mm; }`
+      + (C.printPaper === 'A5' && !opts.ticket ? 'body { font-size: 12px; } .sign { margin-top: 30px; }' : '');
     const doc = f.contentDocument;
     doc.open();
     doc.write(`<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><title>${B.esc(opts.title || C.clinicName)}</title>
@@ -662,7 +708,8 @@
           <div class="user-card">
             <span class="avatar">${B.esc(B.initials(u.FullName))}</span>
             <div style="min-width:0"><div class="u-name">${B.esc(u.FullName)}</div><div class="u-role">${B.esc(roleLabel(u.RoleName))}</div></div>
-            <button class="btn-icon" data-logout title="تسجيل الخروج" aria-label="تسجيل الخروج">${B.icon('logout')}</button>
+            <button class="btn-icon" data-theme-toggle title="الوضع الليلي / النهاري" aria-label="تبديل الوضع الليلي">${B.icon('moon')}</button>
+            <button class="btn-icon" data-logout title="تسجيل الخروج" aria-label="تسجيل الخروج" style="margin-inline-start:0">${B.icon('logout')}</button>
           </div>
           <div class="credit">تطوير وبرمجة <b>${B.esc(C.developer)}</b></div>
         </div>
@@ -671,6 +718,7 @@
         <header class="topbar">${B.mark()}
           <div><div class="t-title">${B.esc(current.label)}</div><div class="t-sub">${B.esc(u.FullName)}</div></div>
           <button class="btn-icon" data-install hidden aria-label="تثبيت التطبيق">${B.icon('download')}</button>
+          <button class="btn-icon" data-theme-toggle aria-label="تبديل الوضع الليلي">${B.icon('moon')}</button>
           <button class="btn-icon" data-logout aria-label="تسجيل الخروج">${B.icon('logout')}</button>
         </header>
       </div>
@@ -680,6 +728,12 @@
     B.$$('[data-logout]').forEach((b) => b.addEventListener('click', async () => {
       if (await B.confirm('هل تريد تسجيل الخروج من النظام؟', { title: 'تسجيل الخروج', okText: 'خروج' })) B.signOut();
     }));
+    const syncThemeIcon = () => B.$$('[data-theme-toggle]').forEach((b) => { b.innerHTML = B.icon(B.themeMode() === 'dark' ? 'sun' : 'moon'); });
+    B.$$('[data-theme-toggle]').forEach((b) => b.addEventListener('click', () => {
+      B.setMyTheme(B.themeMode() === 'dark' ? 'light' : 'dark');
+      syncThemeIcon();
+    }));
+    syncThemeIcon();
     wireInstall();
   }
 

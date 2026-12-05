@@ -32,6 +32,28 @@ window.BEGOL_CONFIG = {
   slotStep: 20,
   counters: ['شباك 1', 'شباك 2', 'شباك 3'],
 
+  // Look & feel: 'light' | 'dark' | 'auto' (each user can still switch on his device)
+  theme: 'light',
+
+  // Waiting-room TV
+  tvRepeat: 2,              // how many times each call is spoken
+  tvVoice: true,            // spoken Arabic call (false = chime only)
+  tvTicker: '',             // scrolling message at the bottom of the TV
+
+  // Printouts (reports / prescriptions)
+  printPaper: 'A4',         // 'A4' | 'A5'
+  printShowLogo: true,
+  printHeaderLine: '',      // extra line under the center name (specialities, licence…)
+  printFooter: '',          // line at the bottom of every report
+  printSignature: true,     // doctor signature + stamp boxes
+  printPreprinted: false,   // paper already has a printed header → leave space only
+  printTopSpace: 40,        // mm left empty when printPreprinted
+
+  // Number ticket (thermal printer)
+  ticketWidth: 80,          // 80 | 58 mm
+  ticketShowLogo: true,
+  ticketNote: 'انتظر ظهور رقمك على الشاشة، وتوجه للشباك المكتوب.',
+
   // Default dilation time (minutes) by drop; anything containing the key matches
   dilationMinutes: { cyclo: 45, default: 15 },
 

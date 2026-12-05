@@ -30,6 +30,7 @@
   <div class="stats" id="adminStats" style="margin-bottom:18px"></div>
 
   <div class="seg" id="adminTabs" style="margin-bottom:18px">
+    <button data-tab="monitor" data-i="eye">متابعة الأطباء</button>
     <button class="active" data-tab="services" data-i="receipt">الخدمات والأسعار</button>
     <button data-tab="meds" data-i="pill">الأدوية</button>
     <button data-tab="users" data-i="users">المستخدمون</button>
@@ -202,6 +203,15 @@
     </div>
   </section>
 
+  <!-- Live doctors monitor -->
+  <section data-pane="monitor" class="stack" hidden>
+    <div class="row between">
+      <div class="muted">متابعة مباشرة لكل طبيب: مين قدامه دلوقتي، مين مستني، وإيه اللي اتكشف النهارده. بتتحدث لوحدها.</div>
+      <button class="btn btn-sm" id="btnMonitor" data-i="refresh">تحديث</button>
+    </div>
+    <div class="grid g-3" id="monitorGrid"></div>
+  </section>
+
   <!-- Center identity (owner only) -->
   <section data-pane="brand" class="split wide-side" hidden>
     <form class="stack" id="brandForm" autocomplete="off">
@@ -256,6 +266,69 @@
           </div>
         </div>
       </div>
+      <div class="panel">
+        <div class="panel-head"><div class="panel-title"><span data-i="monitor"></span>المظهر</div></div>
+        <div class="panel-body stack">
+          <div class="field"><label>الوضع الافتراضي لكل الأجهزة</label>
+            <div class="seg" id="bTheme" role="radiogroup">
+              <button type="button" data-theme-opt="light" data-i="sun">نهاري (فاتح)</button>
+              <button type="button" data-theme-opt="dark" data-i="moon">ليلي (داكن)</button>
+              <button type="button" data-theme-opt="auto" data-i="monitor">حسب الجهاز</button>
+            </div>
+          </div>
+          <div class="small muted">كل مستخدم يقدر كمان يبدّل لنفسه من زر القمر جنب اسمه في القائمة الجانبية. الألوان الأساسية من قسم "الشعار والألوان" فوق.</div>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-head"><div class="panel-title"><span data-i="tv"></span>شاشة الانتظار والنداء</div></div>
+        <div class="panel-body grid g-2">
+          <div class="field"><label for="bTvRepeat">تكرار النداء الصوتي</label>
+            <select class="select" id="bTvRepeat"><option value="1">مرة واحدة</option><option value="2">مرتين</option><option value="3">3 مرات</option></select></div>
+          <div class="field"><label for="bTvVoice">نوع النداء</label>
+            <select class="select" id="bTvVoice"><option value="1">جرس + صوت عربي</option><option value="0">جرس فقط</option></select></div>
+          <div class="field" style="grid-column:1/-1"><label for="bTvTicker">شريط الأخبار أسفل الشاشة (اتركه فارغاً لإخفائه)</label>
+            <input class="input" id="bTvTicker" placeholder="مثال: مواعيد العمل يومياً من 4 عصراً حتى 10 مساءً • الحجز على 0123456789"></div>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-head"><div class="panel-title"><span data-i="printer"></span>المطبوعات (الروشتة والتقارير)</div></div>
+        <div class="panel-body stack">
+          <div class="grid g-2">
+            <div class="field"><label for="bPaper">مقاس الورق</label>
+              <select class="select" id="bPaper"><option value="A4">A4</option><option value="A5">A5 (نص صفحة)</option></select></div>
+            <div class="field"><label for="bHeaderLine">سطر تحت اسم المركز</label>
+              <input class="input" id="bHeaderLine" placeholder="مثال: جراحات الشبكية • الليزك • المياه البيضاء"></div>
+            <div class="field" style="grid-column:1/-1"><label for="bPrintFooter">سطر أسفل كل ورقة</label>
+              <input class="input" id="bPrintFooter" placeholder="مثال: العنوان • التليفون • مواعيد العمل"></div>
+          </div>
+          <div class="row" style="gap:18px">
+            <label class="check"><input type="checkbox" id="bPrintLogo"> إظهار الشعار</label>
+            <label class="check"><input type="checkbox" id="bPrintSign"> مكان توقيع الطبيب وختم المركز</label>
+            <label class="check"><input type="checkbox" id="bPreprinted"> ورق مطبوع عليه الهيدر جاهز</label>
+          </div>
+          <div class="field" id="bTopSpaceWrap" style="max-width:280px"><label for="bTopSpace">مسافة فاضية فوق للهيدر الجاهز (مم)</label>
+            <input class="input" type="number" min="0" max="120" id="bTopSpace"></div>
+          <div class="row"><button type="button" class="btn" id="bPreviewRx" data-i="printer">معاينة روشتة</button>
+            <button type="button" class="btn" id="bPreviewReport" data-i="file">معاينة تقرير فحص</button></div>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-head"><div class="panel-title"><span data-i="ticket"></span>تذكرة الأرقام (الطابعة الحرارية)</div></div>
+        <div class="panel-body stack">
+          <div class="grid g-2">
+            <div class="field"><label for="bTicketWidth">عرض ورق الطابعة</label>
+              <select class="select" id="bTicketWidth"><option value="80">80 مم</option><option value="58">58 مم</option></select></div>
+            <div class="field"><label for="bTicketNote">رسالة على تذكرة الرقم</label><input class="input" id="bTicketNote"></div>
+          </div>
+          <label class="check"><input type="checkbox" id="bTicketLogo"> إظهار الشعار على التذكرة</label>
+          <div class="small muted">رسالة "أسفل التذكرة" والتليفون من قسم بيانات المركز فوق بيظهروا كمان على التذكرة.</div>
+          <div class="row"><button type="button" class="btn" id="bPreviewTicket" data-i="ticket">معاينة التذكرة</button></div>
+        </div>
+      </div>
+
       <div class="row end">
         <button type="button" class="btn btn-ghost" id="bReset" data-i="undo">استرجاع الإعدادات الافتراضية</button>
         <button type="submit" class="btn btn-primary btn-lg" id="bSave" data-i="save">حفظ هوية المركز</button>

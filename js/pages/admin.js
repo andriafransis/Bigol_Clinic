@@ -14,6 +14,7 @@
     B.$$('#adminTabs button').forEach((b) => b.classList.toggle('active', b.dataset.tab === tab));
     B.$$('[data-pane]').forEach((p) => (p.hidden = p.dataset.pane !== tab));
     if (tab === 'audit') B.run(null, loadAudit);
+    if (tab === 'monitor') B.run(null, loadMonitor);
     if (tab === 'reports' && !reportLoaded) { reportLoaded = true; B.run(null, loadReport); }
     history.replaceState(null, '', '#' + tab);
   }
@@ -366,6 +367,54 @@
   });
 
   // ------------------------------------------------------------------
+  // Doctors monitor: what is in front of every doctor right now
+  // ------------------------------------------------------------------
+  async function loadMonitor() {
+    const today = B.today();
+    const [docs, q, v] = await Promise.all([
+      B.rpc('list_doctors').catch(() => []),
+      B.q(B.db.from('PatientQueue').select('QueueID,QueueNumber,PatientID,Department,DoctorName,ServiceType,Status,CalledAt,ArrivedTime').eq('VisitDate', today).order('QueueNumber')),
+      B.q(B.db.from('Visits').select('VisitID,PatientID,DoctorName,Department,Diagnosis,ProcedureName,CreatedAt').eq('VisitDate', today).order('CreatedAt', { ascending: false }))
+    ]);
+    await B.attachPatients(q, 'PatientID,FullName');
+    await B.attachPatients(v, 'PatientID,FullName');
+    const names = [...new Set([...(docs || []).map((d) => d.FullName), ...q.map((r) => r.DoctorName).filter(Boolean)])];
+    const cards = names.map((n) => {
+      const d = (docs || []).find((x) => x.FullName === n) || {};
+      const mine = q.filter((r) => r.DoctorName === n);
+      const waiting = mine.filter((r) => r.Status !== 'Finished');
+      const current = waiting.filter((r) => r.CalledAt).sort((a, b) => new Date(b.CalledAt) - new Date(a.CalledAt))[0];
+      const visits = v.filter((x) => x.DoctorName === n);
+      return { n, d, waiting, current, visits, done: mine.length - waiting.length };
+    });
+    const general = q.filter((r) => !r.DoctorName && r.Status !== 'Finished');
+    $('#monitorGrid').innerHTML = (cards.length ? cards.map((c) => `
+      <div class="panel">
+        <div class="panel-head"><div class="row" style="gap:10px;flex-wrap:nowrap">
+          <span class="avatar">${esc(B.initials(c.n))}</span>
+          <div><div class="panel-title">د. ${esc(c.n)}</div><div class="small muted">${esc(B.roleLabel ? B.roleLabel(c.d.RoleName) : (c.d.RoleName || ''))}${c.d.Title ? ' • ' + esc(c.d.Title) : ''}</div></div></div>
+          <a class="btn btn-sm" href="doctor.html?as=${encodeURIComponent(c.n)}">${B.icon('eye')}شاشته</a>
+        </div>
+        <div class="panel-body stack" style="gap:10px">
+          <div class="row" style="gap:8px">
+            <span class="chip chip-amber">${c.waiting.length} منتظر</span>
+            <span class="chip chip-green">${c.done} تم</span>
+            <span class="chip">${c.visits.length} كشف محفوظ</span>
+          </div>
+          <div class="callout ${c.current ? 'info' : ''}">${c.current
+            ? `<b>قدامه دلوقتي:</b> رقم ${c.current.QueueNumber} — ${esc(c.current.patient.FullName)}<br><span class="small muted">${esc(c.current.ServiceType || c.current.Department)} • نودي ${B.fmtTime(c.current.CalledAt)}</span>`
+            : '<span class="muted">مفيش مريض متنادي حالياً</span>'}</div>
+          ${c.waiting.length ? `<div class="small"><b>المنتظرين:</b> ${c.waiting.slice(0, 8).map((r) => `${r.QueueNumber} ${esc(String(r.patient.FullName).split(' ')[0])}`).join('، ')}</div>` : ''}
+          ${c.visits.length ? `<div class="small"><b>آخر كشف:</b> ${esc(c.visits[0].patient.FullName)} — ${esc(c.visits[0].Diagnosis || c.visits[0].ProcedureName || 'بدون تشخيص')} <span class="muted">(${B.fmtTime(c.visits[0].CreatedAt)})</span></div>` : ''}
+        </div>
+      </div>`).join('') : `<div class="empty"><div class="e-title">لا يوجد أطباء</div>أضف الأطباء من تبويب المستخدمين بدور استشاري أو أخصائي.</div>`)
+      + (general.length ? `<div class="panel"><div class="panel-head"><div class="panel-title">${B.icon('users')}عيادة عامة (بدون طبيب محدد)</div></div>
+        <div class="panel-body small">${general.map((r) => `${r.QueueNumber} ${esc(r.patient.FullName)} <span class="muted">(${esc(r.Department)})</span>`).join('<br>')}</div></div>` : '');
+  }
+  $('#btnMonitor').addEventListener('click', () => B.run(null, loadMonitor));
+  B.live('PatientQueue', () => { if (!$('[data-pane="monitor"]').hidden) loadMonitor().catch(() => {}); }, 20000);
+
+  // ------------------------------------------------------------------
   // Audit
   // ------------------------------------------------------------------
   const ACTIONS = { TICKET: 'قطع تذكرة', VISIT_SAVE: 'حفظ كشف', VISIT_EDIT: 'تعديل كشف', PATIENT_MERGE: 'دمج ملفات', USER_SAVE: 'حفظ مستخدم', USER_DELETE: 'حذف مستخدم', SETTINGS_SAVE: 'تعديل هوية المركز' };
@@ -386,7 +435,7 @@
     ['#0E7C86', '#0B2239', 'تركواز وكحلي'], ['#2563A8', '#0F1F3A', 'أزرق طبي'], ['#1F8A52', '#0E2A20', 'أخضر'],
     ['#7A2E4A', '#2A0F1C', 'نبيتي'], ['#B26B00', '#2B1D0A', 'ذهبي'], ['#5B3FA0', '#1B1238', 'بنفسجي هادئ']
   ];
-  let brandLogo = '';
+  let brandLogo = '', brandTheme = 'light';
   function initBrand() {
     $('#bDepts').innerHTML = C.departments.map((d, i) =>
       `<div class="field"><label for="bDept${i}">اسم قسم: ${esc(B.DEFAULTS.deptLabels[d.id] || d.id)}</label><input class="input" id="bDept${i}" data-dept="${esc(d.id)}"></div>`).join('');
@@ -408,6 +457,15 @@
       const d = C.departments.find((x) => x.id === i.dataset.dept);
       i.value = (c.deptLabels && c.deptLabels[i.dataset.dept]) || (d ? d.label : '');
     });
+    brandTheme = c.theme || 'light';
+    B.$$('#bTheme [data-theme-opt]').forEach((b) => b.classList.toggle('active', b.dataset.themeOpt === brandTheme));
+    set('bTvRepeat', String(c.tvRepeat || 2)); set('bTvVoice', c.tvVoice === false ? '0' : '1'); set('bTvTicker', c.tvTicker);
+    set('bPaper', c.printPaper === 'A5' ? 'A5' : 'A4'); set('bHeaderLine', c.printHeaderLine); set('bPrintFooter', c.printFooter);
+    $('#bPrintLogo').checked = c.printShowLogo !== false; $('#bPrintSign').checked = c.printSignature !== false;
+    $('#bPreprinted').checked = !!c.printPreprinted; set('bTopSpace', c.printTopSpace ?? 40);
+    $('#bTopSpaceWrap').hidden = !c.printPreprinted;
+    set('bTicketWidth', String(+c.ticketWidth === 58 ? 58 : 80)); set('bTicketNote', c.ticketNote);
+    $('#bTicketLogo').checked = c.ticketShowLogo !== false;
     brandLogo = c.logo || '';
     renderBrandPreview();
   }
@@ -425,9 +483,42 @@
       currency: v('bCurrency') || 'ج.م',
       counters: v('bCounters').split(/[,،]/).map((x) => x.trim()).filter(Boolean),
       dilationMinutes: { default: Math.max(1, +v('bDilDefault') || 15), cyclo: Math.max(1, +v('bDilCyclo') || 45) },
-      deptLabels
+      deptLabels,
+      theme: brandTheme,
+      tvRepeat: +v('bTvRepeat') || 2, tvVoice: v('bTvVoice') !== '0', tvTicker: v('bTvTicker'),
+      printPaper: v('bPaper') === 'A5' ? 'A5' : 'A4', printHeaderLine: v('bHeaderLine'), printFooter: v('bPrintFooter'),
+      printShowLogo: $('#bPrintLogo').checked, printSignature: $('#bPrintSign').checked,
+      printPreprinted: $('#bPreprinted').checked, printTopSpace: Math.min(120, Math.max(0, +v('bTopSpace') || 0)),
+      ticketWidth: +v('bTicketWidth') === 58 ? 58 : 80, ticketNote: v('bTicketNote'), ticketShowLogo: $('#bTicketLogo').checked
     };
   }
+  $('#bTheme').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-theme-opt]'); if (!b) return;
+    brandTheme = b.dataset.themeOpt;
+    B.$$('#bTheme [data-theme-opt]').forEach((x) => x.classList.toggle('active', x === b));
+  });
+  $('#bPreprinted').addEventListener('change', () => { $('#bTopSpaceWrap').hidden = !$('#bPreprinted').checked; });
+  // Print previews use the values in the form (before saving)
+  function withDraft(fn) {
+    let d; try { d = collectBrand(); } catch (e) { B.toast(e.message, 'warn'); return; }
+    const keep = {}; Object.keys(d).forEach((k) => { keep[k] = C[k]; C[k] = d[k]; });
+    try { fn(); } finally { Object.assign(C, keep); }
+  }
+  const SAMPLE = `<div class="meta"><div><b>المريض:</b> محمد أحمد علي</div><div><b>رقم الملف:</b> <span class="ltr">1024</span></div>
+    <div><b>السن:</b> 45</div><div><b>التاريخ:</b> ${B.fmtDate(new Date())}</div></div>`;
+  $('#bPreviewRx').addEventListener('click', () => withDraft(() => B.print(`${B.letterhead('روشتة علاجية', 'PRESCRIPTION')}${SAMPLE}
+    <div class="box"><h4>التشخيص</h4>التهاب ملتحمة تحسسي</div><div class="rx">℞</div>
+    <div class="med"><b class="ltr">1. Optipred eye drops</b><div>العينين — نقطة 4 مرات يومياً — لمدة أسبوع</div></div>
+    <div class="med"><b class="ltr">2. Systane Ultra</b><div>العينين — نقطة عند اللزوم — لمدة شهر</div></div>
+    ${B.printEnd(me.FullName)}`, { title: 'معاينة روشتة' })));
+  $('#bPreviewReport').addEventListener('click', () => withDraft(() => B.print(`${B.letterhead('تقرير فحص وأشعة', 'INVESTIGATION REPORT')}${SAMPLE}
+    <div class="box"><h4>الفحص</h4><b>OCT Macula</b> — العين اليمنى</div>
+    <div class="box"><h4>التقرير</h4><div class="pre">سمك الماكولا في الحدود الطبيعية، لا يوجد ارتشاح.</div></div>
+    ${B.printEnd(me.FullName)}`, { title: 'معاينة تقرير' })));
+  $('#bPreviewTicket').addEventListener('click', () => withDraft(() => B.print(`${B.ticketHead()}
+    <div class="t-num"><div>رقم الدور</div><div>A-12</div></div>
+    <div class="t-row"><b>نوع الزيارة</b><span>كشف جديد</span></div><div class="t-row"><b>أمامك</b><span>3</span></div>
+    ${B.ticketFoot(C.ticketNote)}`, { ticket: true, title: 'معاينة تذكرة' })));
   function renderBrandPreview() {
     let d;
     try { d = collectBrand(); } catch (e) { d = { clinicName: $('#bClinic').value, systemName: $('#bSystem').value, primaryColor: $('#bPrimaryHex').value, sidebarColor: $('#bSidebarHex').value }; }
@@ -506,7 +597,7 @@
   B.$$('[data-reset]').forEach((b) => b.addEventListener('click', () => ({ srv: resetSrv, med: resetMed, user: resetUser, ins: resetIns })[b.dataset.reset]()));
   resetSrv(); resetUser();
   const initial = location.hash.slice(1);
-  const tabs = ['services', 'meds', 'users', 'insurance', 'merge', 'reports', 'audit'].concat(me.IsSuperAdmin ? ['brand'] : []);
+  const tabs = ['monitor', 'services', 'meds', 'users', 'insurance', 'merge', 'reports', 'audit'].concat(me.IsSuperAdmin ? ['brand'] : []);
   if (me.IsSuperAdmin) { $('#tabBrand').hidden = false; initBrand(); }
   switchTab(tabs.includes(initial) ? initial : 'services');
   await Promise.all([loadStats, loadServices, loadMeds, loadUsers, loadIns].map((f) => B.run(null, f)));

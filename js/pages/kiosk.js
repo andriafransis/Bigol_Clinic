@@ -25,13 +25,11 @@
 
   function printTicket(t) {
     const code = `${t.Prefix}-${t.Number}`;
-    B.print(`
-      <div class="t-head">${C.logo ? `<img src="${C.logo.replace(/"/g, '')}" style="width:42px;height:42px;object-fit:contain"><br>` : ''}
-        <div style="font-weight:800;font-size:15px">${esc(C.clinicName)}</div><div>${B.fmtDateTime(new Date())}</div></div>
+    B.print(`${B.ticketHead()}
       <div class="t-num"><div>رقم الدور</div><div>${esc(code)}</div></div>
       <div class="t-row"><b>نوع الزيارة</b><span>${esc((KINDS[t.VisitKind] || {}).label || '')}</span></div>
       <div class="t-row"><b>أمامك</b><span>${t.Ahead ?? 0}</span></div>
-      <div class="t-foot">انتظر ظهور رقمك على الشاشة، وتوجه للشباك المكتوب.<br>${esc(C.ticketFooter || '')}${C.phone ? '<br>' + esc(C.phone) : ''}</div>`,
+      ${B.ticketFoot(C.ticketNote)}`,
     { ticket: true, title: code });
   }
 
@@ -50,7 +48,8 @@
       clearTimeout(hideTimer);
       hideTimer = setTimeout(() => ($('#kDone').hidden = true), 7000);
     } catch (err) {
-      B.toast(err.message || 'تعذر سحب الرقم، اطلب المساعدة من الاستقبال', 'error');
+      const missing = /take_arrival_ticket|schema cache|ArrivalTickets/i.test(err.message || '');
+      B.toast(missing ? 'ماكينة الأرقام لسه مش متفعّلة: لازم تشغيل ملف 002_branding_kiosk.sql في Supabase' : (err.message || 'تعذر سحب الرقم، اطلب المساعدة من الاستقبال'), 'error');
     } finally {
       setTimeout(() => { busy = false; B.$$('#kButtons button').forEach((x) => (x.disabled = false)); }, 1500);
     }

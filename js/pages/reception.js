@@ -77,7 +77,13 @@
       return;
     }
     if (!p) {
-      b.innerHTML = `<span class="avatar lg">${B.icon('search')}</span><div><div class="pb-name">لم يتم اختيار مريض</div><div class="muted small">ابحث بالاسم أو الموبايل أو رقم الملف، أو اضغط "مريض جديد".</div></div>`;
+      b.innerHTML = `<button type="button" class="avatar lg" id="btnBannerSearch" title="بحث عن مريض" style="cursor:pointer;border:0">${B.icon('search')}</button>
+        <div class="grow"><div class="pb-name">لم يتم اختيار مريض</div><div class="muted small">اضغط علامة البحث أو اكتب في خانة البحث فوق، أو اضغط "مريض جديد".</div></div>
+        <button type="button" class="btn btn-primary" id="btnBannerSearch2" data-i="search">بحث عن مريض</button>`;
+      B.decorate(b);
+      const openSearch = () => B.modal('searchModal').open();
+      b.querySelector('#btnBannerSearch').addEventListener('click', openSearch);
+      b.querySelector('#btnBannerSearch2').addEventListener('click', openSearch);
       return;
     }
     const ins = p.InsuranceType === 'تأمين'
@@ -387,8 +393,7 @@
   function printTicket(t) {
     const p = state.patient;
     const row = (k, v) => `<div class="t-row"><b>${k}</b><span>${esc(v)}</span></div>`;
-    B.print(`
-      <div class="t-head"><div style="font-weight:800;font-size:15px">${esc(C.clinicName)}</div><div>${B.fmtDateTime(new Date())}</div></div>
+    B.print(`${B.ticketHead()}
       <div class="t-num"><div>رقم الدور</div><div>${t.QueueNumber}</div></div>
       ${row('رقم الملف', p.PatientID)}
       ${row('المريض', p.FullName)}
@@ -400,7 +405,7 @@
       ${t.PaymentMethod === 'تأمين' ? row('يدفع المريض', B.money(t.PatientShare)) : ''}
       ${row('رقم الإيصال', t.InvoiceID)}
       ${row('الموظف', me.FullName)}
-      <div class="t-foot">${esc(C.ticketFooter || '')}${C.phone ? '<br>' + esc(C.phone) : ''}</div>`,
+      ${B.ticketFoot('')}`,
     { ticket: true, title: 'تذكرة ' + t.QueueNumber });
   }
 
@@ -555,10 +560,14 @@
       state.arrivals = await B.q(B.db.from('ArrivalTickets').select('*').eq('VisitDate', B.today())
         .in('Status', ['Waiting', 'Called']).order('ArrivalID'));
     } catch (e) {
-      // migration 002 not applied yet → hide the panel quietly
-      $('#arrivalPanel').hidden = true;
+      // migration 002 not applied yet → keep the panel visible with a clear note
+      $('#arrivalPanel').hidden = false;
+      $('#nowServing').innerHTML = `<div class="callout warn">نظام أرقام الحضور يحتاج تحديث قاعدة البيانات: شغّل ملف <b>002_branding_kiosk.sql</b> في Supabase ثم حدّث الصفحة.</div>`;
+      $('#btnCallNext').disabled = true; $('#btnTakeNumber').disabled = true;
+      $('#arrivalList').innerHTML = '';
       return;
     }
+    $('#btnCallNext').disabled = false; $('#btnTakeNumber').disabled = false;
     const mine = state.arrivals.filter((a) => a.Status === 'Called' && a.Counter === $('#cmbCounter').value && a.CalledBy === me.FullName)
       .sort((a, b) => new Date(b.CalledAt) - new Date(a.CalledAt))[0];
     state.arrival = mine || (state.arrival && state.arrivals.find((a) => a.ArrivalID === state.arrival.ArrivalID)) || null;
@@ -632,9 +641,9 @@
 
   $('#btnTakeNumber').addEventListener('click', (e) => B.run(e.currentTarget, async () => {
     const t = await B.rpc('take_arrival_ticket', { p_kind: 'new' });
-    B.print(`<div class="t-head"><div style="font-weight:800;font-size:15px">${esc(C.clinicName)}</div><div>${B.fmtDateTime(new Date())}</div></div>
+    B.print(`${B.ticketHead()}
       <div class="t-num"><div>رقم الدور</div><div>${esc(code(t))}</div></div>
-      <div class="t-foot">انتظر ظهور رقمك على الشاشة<br>${esc(C.ticketFooter || '')}</div>`, { ticket: true, title: code(t) });
+      ${B.ticketFoot(C.ticketNote)}`, { ticket: true, title: code(t) });
     B.toast(`تم سحب الرقم ${code(t)}`, 'success');
     loadArrivals();
   }));
