@@ -414,16 +414,28 @@
       if (C.appIcon192) { linkTag('apple-touch-icon', C.appIcon180 || C.appIcon192); linkTag('icon', C.appIcon192); }
     } catch (e) { /* ignore */ }
   }
+  /* Which clinic (tenant) this device works for: the logged-in user's clinic,
+     or before login the clinic of the link (?t=5), else the main center (1). */
+  try {
+    const qt = new URLSearchParams(location.search).get('t');
+    if (qt && /^\d+$/.test(qt)) localStorage.setItem(C.store('begol-tenant'), qt);
+  } catch (e) { /* storage blocked */ }
+  B.tenantId = function () {
+    if (B.user && B.user.TenantID) return Number(B.user.TenantID);
+    try { return Number(localStorage.getItem(C.store('begol-tenant'))) || 1; } catch (e) { return 1; }
+  };
+  const settingsKey = () => C.store('begol-settings') + (B.tenantId() > 1 ? ':t' + B.tenantId() : '');
+  B.settingsKey = settingsKey;
   B.loadSettings = async function () {
     try {
-      const { data, error } = await B.db.from('AppSettings').select('Data').eq('Id', 1).maybeSingle();
+      const { data, error } = await B.db.from('AppSettings').select('Data').eq('Id', B.tenantId()).maybeSingle();
       if (!error && data && data.Data) {
-        localStorage.setItem(C.store('begol-settings'), JSON.stringify(data.Data));
+        localStorage.setItem(settingsKey(), JSON.stringify(data.Data));
         B.applySettings(data.Data);
       }
     } catch (e) { /* offline or table not created yet → defaults / cache */ }
   };
-  try { B.applySettings(JSON.parse(localStorage.getItem(C.store('begol-settings')) || 'null')); } catch (e) { /* ignore */ }
+  try { B.applySettings(JSON.parse(localStorage.getItem(settingsKey()) || 'null')); } catch (e) { /* ignore */ }
   B.syncArrivalKinds();
   applyTheme();
   document.addEventListener('DOMContentLoaded', () => B.fillBrand());
@@ -1140,8 +1152,13 @@
         location.replace('index.html?next=' + encodeURIComponent(location.pathname.split('/').pop() || ''));
         return new Promise(() => {});
       }
-      await Promise.race([B.loadSettings(), new Promise((r) => setTimeout(r, 2500))]);
       const me = await B.rpc('app_me');
+      if (me && me.TenantID) {
+        B.user = me;
+        try { localStorage.setItem(C.store('begol-tenant'), String(me.TenantID)); } catch (e) { /* ignore */ }
+        try { B.applySettings(JSON.parse(localStorage.getItem(settingsKey()) || 'null')); } catch (e) { /* ignore */ }
+      }
+      await Promise.race([B.loadSettings(), new Promise((r) => setTimeout(r, 2500))]);
       if (!me) {
         B.flash('حسابك غير مفعّل أو غير مرتبط بالنظام. تواصل مع مدير النظام.', 'error');
         await B.db.auth.signOut();
@@ -1166,6 +1183,18 @@
       }
       if (!opts.bare) renderShell(screen, opts);
       B.fillBrand();
+      // the owner is working inside another clinic → always show it, with a way back
+      if (me.IsSuperAdmin && me.HomeTenantID && Number(me.TenantID) !== Number(me.HomeTenantID) && !opts.bare) {
+        const bar = document.createElement('div');
+        bar.className = 'tenant-bar';
+        bar.innerHTML = `${B.icon('building')}<span>إنت دلوقتي جوه <b>${B.esc(me.TenantName || '')}</b> — أي حاجة تعملها بتتسجل في العيادة دي</span>
+          <button type="button" class="btn btn-sm">${B.icon('arrow-right')}رجوع لمركزي</button>`;
+        bar.querySelector('button').addEventListener('click', async () => {
+          try { await B.rpc('owner_switch_tenant', { p_tenant: null }); localStorage.removeItem(C.store('begol-tenant')); location.href = 'admin.html#tenants'; }
+          catch (err) { B.toast(B.errMsg(err), 'error'); }
+        });
+        document.body.prepend(bar);
+      }
       B.db.auth.onAuthStateChange((evt) => { if (evt === 'SIGNED_OUT') location.replace('index.html'); });
       if (lic && lic.daysLeft !== null && lic.daysLeft !== undefined && lic.daysLeft <= 14 && me.IsAdmin && !sessionStorage.getItem('begol-lic-warned')) {
         sessionStorage.setItem('begol-lic-warned', '1');

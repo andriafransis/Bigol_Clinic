@@ -47,8 +47,8 @@
           <span data-brand-mark style="width:44px;height:44px;display:block"></span>
           <span><span class="brand-name" data-brand="systemName">بيجول</span><br><span class="brand-sub" data-brand="clinicName" data-brand-empty="نظام إدارة العيادات"></span></span>
         </div>
-        <h2>طلب حساب جديد</h2>
-        <p class="muted" style="margin-bottom:18px">اكتب بياناتك، والإدارة هتراجعها وتفعّل حسابك على العيادة بتاعتك. بعد الموافقة تدخل بنفس اسم الدخول وكلمة المرور.</p>
+        <h2 id="sHead">طلب حساب جديد</h2>
+        <p class="muted" style="margin-bottom:18px" id="sLead">اكتب بياناتك، والإدارة هتراجعها وتفعّل حسابك. بعد الموافقة تدخل بنفس اسم الدخول وكلمة المرور.</p>
 
         <div id="alertBox" class="callout danger" role="alert" hidden style="margin-bottom:16px"></div>
         <div id="doneBox" class="callout info" role="status" hidden></div>
@@ -63,7 +63,8 @@
               </select></div>
             <div class="field" id="sSpecBox"><label for="sSpec">التخصص</label><select class="select" id="sSpec"></select></div>
           </div>
-          <div class="field"><label for="sTitle">الدرجة / اسم العيادة</label><input class="input" id="sTitle" placeholder="استشاري الجراحة العامة — عيادة د. حنا"></div>
+          <div class="field" id="sClinicBox"><label for="sClinic">اسم عيادتك</label><input class="input" id="sClinic" placeholder="عيادة د. حنا للجراحة"></div>
+          <div class="field"><label for="sTitle">الدرجة العلمية</label><input class="input" id="sTitle" placeholder="استشاري الجراحة العامة"></div>
           <div class="field"><label for="sPhone">الموبايل</label><input class="input ltr" id="sPhone" inputmode="tel" autocomplete="tel" placeholder="01xxxxxxxxx"></div>
           <div class="grid g-2">
             <div class="field"><label for="sUser">اسم الدخول (إنجليزي)<span class="req">*</span></label><input class="input ltr" id="sUser" autocomplete="username" autocapitalize="off" spellcheck="false" placeholder="dr.hanna" required></div>

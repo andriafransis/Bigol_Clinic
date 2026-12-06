@@ -2,6 +2,8 @@
   'use strict';
   if (!window.B || !B.db) return;
   const me = await B.boot('admin');
+  // owner always; a clinic's own admin when the owner allowed it (update 009)
+  const CAN_BRAND = me.CanBrand === undefined ? !!me.IsSuperAdmin : !!me.CanBrand;
   const C = B.config;
   const $ = B.$, esc = B.esc;
   const data = { services: [], meds: [], users: [], roles: [], ins: [] };
@@ -16,6 +18,7 @@
     if (tab === 'audit') B.run(null, loadAudit);
     if (tab === 'monitor') B.run(null, loadMonitor);
     if (tab === 'signups') B.run(null, loadSignups);
+    if (tab === 'tenants') B.run(null, loadTenants);
     if (tab === 'rooms') B.run(null, loadRooms);
     if (tab === 'catalog') { renderSpecGrid(); resetCat(); B.run(null, async () => { await loadCatCounts(); await loadCatalog(); }); }
     if (tab === 'patients' && !ptLoaded) { ptLoaded = true; B.run(null, loadPatients); }
@@ -525,11 +528,11 @@
         <button class="btn btn-sm" data-edit-dept="${i}">${B.icon('edit')}تعديل</button></div></td></tr>`).join('');
   }
   async function saveDepts(msg) {
-    if (!me.IsSuperAdmin) throw new Error('تعديل الأقسام لمالك النظام فقط');
+    if (!CAN_BRAND) throw new Error('تعديل الأقسام لمالك النظام أو مدير العيادة فقط');
     const clean = depts.map((d) => ({ id: d.id, label: d.label, form: d.form, specialty: d.specialty, icon: d.icon || FORM_ICON[d.form], hidden: !!d.hidden }));
     await B.rpc('save_app_settings', { p_data: { departments: clean } });
     C.departments = clean.map((d) => ({ ...d }));
-    try { const st = JSON.parse(localStorage.getItem(C.store('begol-settings')) || '{}'); st.departments = clean; localStorage.setItem(C.store('begol-settings'), JSON.stringify(st)); } catch (e) { /* ignore */ }
+    try { const st = JSON.parse(localStorage.getItem(B.settingsKey()) || '{}'); st.departments = clean; localStorage.setItem(B.settingsKey(), JSON.stringify(st)); } catch (e) { /* ignore */ }
     renderDepts();
     B.toast(msg || 'تم حفظ الأقسام', 'success');
   }
@@ -1358,7 +1361,7 @@
       if (icons) Object.assign(data, icons, { appIconBg: $('#icoBg').value, appIconZoom: +$('#icoZoom').value });
       const saved = await B.rpc('save_app_settings', { p_data: data });
       icoDirty = false;
-      localStorage.setItem(C.store('begol-settings'), JSON.stringify(saved || data));
+      localStorage.setItem(B.settingsKey(), JSON.stringify(saved || data));
       B.applySettings(saved || data);
       B.$$('.sidebar .brand, .topbar').forEach((el) => {
         const old = el.querySelector('.iris-mark, .brand-logo');
@@ -1377,7 +1380,13 @@
   // ------------------------------------------------------------------
   let suRows = [];
   const SU_ROLES = [['Consultant', 'استشاري'], ['Specialist', 'أخصائي'], ['Resident', 'طبيب نائب'], ['Reception', 'استقبال'], ['CallCenter', 'كول سنتر'], ['Dilation', 'تمريض / قطرات']];
-  const signupLink = () => new URL('signup.html' + (C.clientId ? '?c=' + encodeURIComponent(C.clientId) : ''), location.href).href;
+  const signupLink = () => {
+    const q = new URLSearchParams();
+    if (C.clientId) q.set('c', C.clientId);
+    // owner in his own center → link for new doctors (new clinics); any clinic admin → link to join his clinic
+    if (!(me.IsSuperAdmin && Number(me.TenantID || 1) === Number(me.HomeTenantID || 1)) && me.TenantID) q.set('t', me.TenantID);
+    return new URL('signup.html' + (q.toString() ? '?' + q : ''), location.href).href;
+  };
   async function loadSignups() {
     try {
       suRows = await B.q(B.db.from('SignupRequests').select('*').order('CreatedAt', { ascending: false }).limit(100));
@@ -1402,15 +1411,28 @@
           <div class="small muted"><span class="ltr">${esc(r.Username)}</span>${r.Phone ? ` • <span class="ltr">${esc(r.Phone)}</span>` : ''} • ${B.fmtDate(r.CreatedAt)}</div>
           ${r.Title ? `<div class="small">${esc(r.Title)}</div>` : ''}${r.Message ? `<div class="small muted">"${esc(r.Message)}"</div>` : ''}</div></div>
       <div class="su-body">
+        ${!r.TenantID && me.IsSuperAdmin ? `<div class="su-mode" role="radiogroup" aria-label="نوع الحساب">
+          <label class="check"><input type="radio" name="sumode${r.RequestID}" value="new" ${['Consultant', 'Specialist'].includes(r.WantedRole) ? 'checked' : ''}><b>عيادة جديدة ليه</b> — مساحة فاضية، يبقى مديرها ويعمل يوزراته وأسعاره</label>
+          <label class="check"><input type="radio" name="sumode${r.RequestID}" value="join" ${['Consultant', 'Specialist'].includes(r.WantedRole) ? '' : 'checked'}><b>يشتغل في المركز هنا</b></label>
+        </div>
+        <div class="su-new grid g-3 keep" data-su-new>
+          <div class="field" style="grid-column:1/-1"><label>اسم العيادة</label><input class="input" data-nc="name" value="${esc(r.ClinicName || r.Title || ('عيادة ' + r.FullName))}"></div>
+          <div class="field"><label>التخصص</label><select class="select" data-nc="specialty">${SPEC_LIST.map(([k, l]) => `<option value="${k}" ${k === (r.Specialty || 'general') ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select></div>
+          <div class="field"><label>عدد اليوزرات</label><input class="input ltr" type="number" min="1" data-nc="maxUsers" value="3"></div>
+          <div class="field"><label>الترخيص لحد</label><input class="input ltr" type="date" data-nc="expiresAt" value="${new Date(Date.now() + 365 * 864e5).toISOString().slice(0, 10)}"></div>
+        </div>` : ''}
+        <div class="su-join stack" data-su-join>
         <div class="grid g-2">
           <div class="field"><label>الوظيفة</label><select class="select" data-su-role>${SU_ROLES.map(([k, l]) => `<option value="${k}" ${k === r.WantedRole ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
           <div class="field"><label>الدرجة / التخصص</label><input class="input" data-su-title value="${esc(r.Title || '')}"></div>
         </div>
         <div class="field"><span class="label">العيادة اللي هيشتغل فيها (مفيش اختيار = كل العيادات)</span><div class="clinic-pick" data-su-depts>${suClinicCards(r)}</div></div>
+        </div>
       </div>
       <div class="su-foot"><button type="button" class="btn btn-danger btn-sm" data-su-reject>${B.icon('x')}رفض</button>
         <button type="button" class="btn btn-primary" data-su-ok>${B.icon('check')}موافقة وتفعيل الحساب</button></div>
     </article>`).join('') : '<div class="empty small muted" style="padding:18px;text-align:center">مفيش طلبات جديدة. ابعت لينك التسجيل للدكتور أو الموظف.</div>';
+    B.$$('#suList [data-su]').forEach(suSyncMode);
     const done = suRows.filter((r) => r.Status !== 'pending').slice(0, 20);
     $('#suDone tbody').innerHTML = done.length ? done.map((r) => `<tr><td data-label="الاسم">${esc(r.FullName)}</td><td data-label="اسم الدخول"><span class="ltr">${esc(r.Username)}</span></td>
       <td data-label="القرار">${r.Status === 'approved' ? '<span class="chip chip-green">اتفعّل</span>' : '<span class="chip chip-red">مرفوض</span>'}</td><td data-label="بواسطة">${esc(r.ReviewedBy || '')}</td></tr>`).join('')
@@ -1422,6 +1444,12 @@
     const msg = `أهلاً ${r.FullName}،\nتم تفعيل حسابك على ${(C.clinicName || C.systemName)}.\nادخل من: ${new URL('index.html' + (C.clientId ? '?c=' + encodeURIComponent(C.clientId) : ''), location.href).href}\nاسم الدخول: ${r.Username}`;
     return `https://wa.me/${m}?text=${encodeURIComponent(msg)}`;
   }
+  function suSyncMode(card) {
+    const n = card.querySelector('[data-su-new]'); if (!n) return;
+    const isNew = !!card.querySelector('input[value="new"]:checked');
+    n.hidden = !isNew; card.querySelector('[data-su-join]').hidden = isNew;
+  }
+  $('#suList').addEventListener('change', (e) => { const c = e.target.closest('[data-su]'); if (c && e.target.type === 'radio') suSyncMode(c); });
   $('#suList').addEventListener('click', async (e) => {
     const card = e.target.closest('[data-su]'); if (!card) return;
     const r = suRows.find((x) => String(x.RequestID) === card.dataset.su); if (!r) return;
@@ -1433,10 +1461,24 @@
     if (!e.target.closest('[data-su-ok]')) return;
     const role = card.querySelector('[data-su-role]').value;
     const picked = B.$$('[data-su-depts] input:checked', card).map((i) => i.value).join(',');
+    const modeNew = !!card.querySelector('input[value="new"]:checked');
     B.run(e.target.closest('button'), async () => {
-      await B.rpc('admin_approve_signup', { p_request_id: r.RequestID, p_role: role, p_title: card.querySelector('[data-su-title]').value.trim(),
-        p_screens: (ROLE_SCREENS[role] || ['doctor']).join(','), p_depts: picked });
+      const title = card.querySelector('[data-su-title]').value.trim();
+      if (modeNew) {
+        const nc = {}; B.$$('[data-nc]', card).forEach((i) => (nc[i.dataset.nc] = i.value.trim()));
+        if (!nc.name) throw new Error('اكتب اسم العيادة');
+        nc.specialties = [nc.specialty]; nc.plan = 'clinic';
+        await B.rpc('approve_signup', { p_request_id: r.RequestID, p: { role, title, newClinic: nc } });
+      } else {
+        const p = { role, title, screens: (ROLE_SCREENS[role] || ['doctor']).join(','), depts: picked };
+        try { await B.rpc('approve_signup', { p_request_id: r.RequestID, p }); }
+        catch (err) {
+          if (!/approve_signup|schema cache|function/i.test(err.message || '')) throw err;
+          await B.rpc('admin_approve_signup', { p_request_id: r.RequestID, p_role: role, p_title: title, p_screens: p.screens, p_depts: picked });
+        }
+      }
       await Promise.all([loadSignups(), loadUsers()]);
+      if (modeNew) B.toast('اتعملت عيادة جديدة ليه، وهو مديرها. تقدر تدخلها من "العيادات والعملاء".', 'success');
       const wa = waApproved(r);
       if (wa && await B.confirm(`اتفعّل حساب ${r.FullName}. تبعتله رسالة واتساب بلينك الدخول؟`, { okText: 'ابعت واتساب' })) window.open(wa, '_blank', 'noopener');
       else B.toast('اتفعّل الحساب', 'success');
@@ -1454,8 +1496,77 @@
     }).subscribe();
   } catch (e) { /* realtime off */ }
 
+  // ------------------------------------------------------------------
+  // Clinics (tenants) — owner only
+  // ------------------------------------------------------------------
+  let tenants = [];
+  if (me.IsSuperAdmin) {
+    $('#tnSpec').innerHTML = SPEC_LIST.map(([k, l]) => `<option value="${k}">${esc(l)}</option>`).join('');
+    $('#tnSpecs').innerHTML = SPEC_LIST.map(([k, l]) => `<label class="check"><input type="checkbox" value="${k}">${esc(l)}</label>`).join('');
+  }
+  async function loadTenants() {
+    try { tenants = (await B.rpc('owner_list_tenants')) || []; $('#tnMissing').hidden = true; }
+    catch (e) { tenants = []; $('#tnMissing').hidden = false; }
+    renderTenants();
+  }
+  function renderTenants() {
+    $('#tnCount').textContent = tenants.length;
+    const today = new Date().toISOString().slice(0, 10);
+    $('#tnList').innerHTML = tenants.length ? tenants.map((t) => {
+      const expired = t.ExpiresAt && t.ExpiresAt < today, here = Number(t.TenantID) === Number(me.TenantID);
+      const specs = (t.AllowedSpecialties || []).map((k) => (SPEC[k] || {}).label || k).join('، ') || 'كل التخصصات';
+      return `<article class="tn-card ${here ? 'here' : ''} ${t.IsActive === false || expired ? 'off' : ''}">
+        <div class="tn-top"><span class="tn-ic">${B.icon(B.specIcon(t.Specialty || 'general'))}</span>
+          <div class="grow"><b>${esc(t.Name)}</b><div class="small muted">#${t.TenantID} • ${esc(specs)}</div></div>
+          ${here ? '<span class="chip chip-iris">إنت هنا</span>' : ''}${t.IsActive === false ? '<span class="chip">موقوفة</span>' : expired ? '<span class="chip chip-red">الترخيص خلص</span>' : ''}</div>
+        <div class="tn-stats"><span><b>${t.Patients || 0}</b>مريض</span><span><b>${t.VisitsToday || 0}</b>النهارده</span>
+          <span><b>${t.Users || 0}${t.MaxUsers ? '/' + t.MaxUsers : ''}</b>يوزر</span><span><b class="ltr">${t.ExpiresAt || '∞'}</b>الترخيص</span></div>
+        <div class="tn-act">${here ? '' : `<button type="button" class="btn btn-primary btn-sm" data-tn-enter="${t.TenantID}">${B.icon('arrow-right')}ادخل العيادة</button>`}
+          <button type="button" class="btn btn-sm" data-tn-edit="${t.TenantID}">${B.icon('edit')}الترخيص</button>
+          <button type="button" class="btn btn-sm" data-tn-link="${t.TenantID}">${B.icon('paperclip')}لينك التسجيل</button></div>
+      </article>`;
+    }).join('') : '<div class="small muted">لسه مفيش عيادات.</div>';
+  }
+  const resetTenant = () => { $('#tnForm').reset(); $('#tnId').value = ''; $('#tnFormTitle').textContent = 'عيادة جديدة'; $('#tnBrand').checked = true; $('#tnActive').checked = true; B.$$('#tnSpecs input').forEach((i) => (i.checked = false)); };
+  if (me.IsSuperAdmin) {
+    $('#tnNew').addEventListener('click', resetTenant);
+    $('#tnList').addEventListener('click', async (e) => {
+      const en = e.target.closest('[data-tn-enter]'), ed = e.target.closest('[data-tn-edit]'), ln = e.target.closest('[data-tn-link]');
+      if (en) {
+        B.run(en, async () => {
+          const t = await B.rpc('owner_switch_tenant', { p_tenant: +en.dataset.tnEnter });
+          localStorage.setItem(C.store('begol-tenant'), String(t)); location.href = 'admin.html';
+        });
+      } else if (ed) {
+        const t = tenants.find((x) => String(x.TenantID) === ed.dataset.tnEdit); if (!t) return;
+        $('#tnId').value = t.TenantID; $('#tnName').value = t.Name; $('#tnSpec').value = t.Specialty || 'general'; $('#tnPlan').value = t.Plan || 'clinic';
+        $('#tnUsers').value = t.MaxUsers || ''; $('#tnDepts').value = t.MaxDepartments || ''; $('#tnExp').value = t.ExpiresAt || '';
+        $('#tnBrand').checked = t.AdminCanBrand !== false; $('#tnActive').checked = t.IsActive !== false; $('#tnNotes').value = t.Notes || '';
+        B.$$('#tnSpecs input').forEach((i) => (i.checked = (t.AllowedSpecialties || []).includes(i.value)));
+        $('#tnFormTitle').textContent = t.Name; $('#tnForm').scrollIntoView({ behavior: 'smooth', block: 'start' });
+      } else if (ln) {
+        const url = new URL('signup.html?t=' + ln.dataset.tnLink, location.href).href;
+        try { await navigator.clipboard.writeText(url); B.toast('اتنسخ لينك تسجيل يوزرات العيادة: ' + url, 'success'); } catch (x) { B.toast(url, 'info'); }
+      }
+    });
+    $('#tnForm').addEventListener('submit', (e) => {
+      e.preventDefault();
+      B.run(e.submitter, async () => {
+        const specs = B.$$('#tnSpecs input:checked').map((i) => i.value);
+        const p = { name: $('#tnName').value.trim(), specialty: $('#tnSpec').value, plan: $('#tnPlan').value,
+          maxUsers: $('#tnUsers').value, maxDepartments: $('#tnDepts').value, expiresAt: $('#tnExp').value,
+          specialties: specs.length ? specs : ($('#tnId').value ? [] : [$('#tnSpec').value]),
+          adminCanBrand: $('#tnBrand').checked, isActive: $('#tnActive').checked, notes: $('#tnNotes').value.trim() };
+        if (!p.name) throw new Error('اكتب اسم العيادة');
+        if ($('#tnId').value) await B.rpc('owner_save_tenant', { p_tenant: +$('#tnId').value, p });
+        else await B.rpc('owner_create_tenant', { p });
+        resetTenant(); await loadTenants();
+      }, 'اتحفظت العيادة');
+    });
+  }
+
   // First run: no center name yet → ask the owner to write it
-  const checkName = () => { $('#nameMissing').hidden = !me.IsSuperAdmin || !!String(C.clinicName || '').trim(); };
+  const checkName = () => { $('#nameMissing').hidden = !CAN_BRAND || !!String(C.clinicName || '').trim(); };
   checkName(); document.addEventListener('begol:settings', checkName);
   $('#nameMissingGo').addEventListener('click', () => {
     switchTab('brand');
@@ -1463,8 +1574,15 @@
   });
 
   const initial = location.hash.slice(1);
-  const tabs = ['signups', 'monitor', 'patients', 'depts', 'catalog', 'rooms', 'services', 'meds', 'users', 'insurance', 'merge', 'reports', 'audit'].concat(me.IsSuperAdmin ? ['brand'] : []);
-  if (me.IsSuperAdmin) { $('#tabBrand').hidden = false; initBrand(); }
+  const tabs = ['signups', 'monitor', 'patients', 'depts', 'catalog', 'rooms', 'services', 'meds', 'users', 'insurance', 'merge', 'reports', 'audit']
+    .concat(CAN_BRAND ? ['brand'] : []).concat(me.IsSuperAdmin ? ['tenants'] : []);
+  if (CAN_BRAND) { $('#tabBrand').hidden = false; initBrand(); }
+  if (me.IsSuperAdmin) $('#ownerGroup').hidden = false;
+  // shared reference lists (diagnoses, orders, device models) are edited by the owner only
+  if (!me.IsSuperAdmin) {
+    ['catForm', 'libForm'].forEach((id) => { const f = $('#' + id); if (f) f.hidden = true; });
+    document.body.classList.add('not-owner');
+  }
   switchTab(tabs.includes(initial) ? initial : 'monitor');
   await Promise.all([loadStats, loadServices, loadMeds, loadUsers, loadIns].map((f) => B.run(null, f)));
   loadRooms();

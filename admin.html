@@ -43,6 +43,12 @@
   </section>
 
   <nav class="adm-nav" id="adminTabs" aria-label="أقسام الإدارة">
+    <div class="adm-group" id="ownerGroup" hidden>
+      <div class="adm-group-label">مالك النظام</div>
+      <div class="adm-group-items">
+        <button data-tab="tenants"><span data-i="building"></span><b>العيادات والعملاء</b><small>كل عيادة بمرضاها وترخيصها</small></button>
+      </div>
+    </div>
     <div class="adm-group">
       <div class="adm-group-label">التشغيل اليومي</div>
       <div class="adm-group-items">
@@ -68,6 +74,41 @@
       </div>
     </div>
   </nav>
+
+  <!-- Clinics (tenants) — owner only -->
+  <section data-pane="tenants" class="stack" hidden>
+    <div class="callout warn" id="tnMissing" hidden>العيادات المنفصلة محتاجة ملف <b>009_clinics_workspaces.sql</b> يتشغل في Supabase.</div>
+    <div class="split">
+      <form class="panel sticky-side" id="tnForm" autocomplete="off">
+        <div class="panel-head"><div class="panel-title" id="tnFormTitle">عيادة جديدة</div><button type="button" class="btn btn-ghost btn-sm" id="tnNew" data-i="plus">جديد</button></div>
+        <div class="panel-body stack">
+          <input type="hidden" id="tnId">
+          <div class="field"><label for="tnName">اسم العيادة<span class="req">*</span></label><input class="input" id="tnName" placeholder="عيادة د. حنا للجراحة"></div>
+          <div class="grid g-2">
+            <div class="field"><label for="tnSpec">التخصص الأساسي</label><select class="select" id="tnSpec"></select></div>
+            <div class="field"><label for="tnPlan">نوع الترخيص</label><select class="select" id="tnPlan"><option value="clinic">عيادة</option><option value="center">مركز</option><option value="hospital">مستشفى</option></select></div>
+          </div>
+          <div class="field"><span class="label">التخصصات المسموحة (مفيش اختيار = كلها)</span><div class="chip-pick" id="tnSpecs"></div></div>
+          <div class="grid g-3 keep">
+            <div class="field"><label for="tnUsers">عدد اليوزرات</label><input class="input ltr" id="tnUsers" type="number" min="1" placeholder="بدون حد"></div>
+            <div class="field"><label for="tnDepts">عدد الأقسام</label><input class="input ltr" id="tnDepts" type="number" min="1" placeholder="بدون حد"></div>
+            <div class="field"><label for="tnExp">الترخيص لحد</label><input class="input ltr" id="tnExp" type="date"></div>
+          </div>
+          <label class="check"><input type="checkbox" id="tnBrand" checked>مدير العيادة يعدّل اسمها وأقسامها وشكلها</label>
+          <label class="check"><input type="checkbox" id="tnActive" checked>العيادة شغالة</label>
+          <div class="field"><label for="tnNotes">ملاحظات (ليك إنت بس)</label><textarea class="textarea" id="tnNotes" rows="2" placeholder="رقم الدكتور، الاتفاق، المبلغ…"></textarea></div>
+        </div>
+        <div class="panel-foot"><button class="btn btn-primary" type="submit" data-i="save">حفظ</button></div>
+      </form>
+      <div class="stack">
+        <div class="panel">
+          <div class="panel-head"><div class="panel-title"><span data-i="building"></span>العيادات <span class="count" id="tnCount">0</span></div></div>
+          <div class="panel-body small muted" style="padding-bottom:0">كل عيادة ليها مرضاها وكشوفاتها ويوزراتها وأسعارها لوحدها، ومحدش يشوف بيانات عيادة تانية. دوس "ادخل" عشان تشتغل جوه أي عيادة كأنك مديرها.</div>
+          <div class="panel-body"><div class="tn-grid" id="tnList"></div></div>
+        </div>
+      </div>
+    </div>
+  </section>
 
   <!-- Departments & specialties -->
   <section data-pane="depts" class="stack" hidden>

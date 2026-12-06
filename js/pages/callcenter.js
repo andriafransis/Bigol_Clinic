@@ -496,7 +496,13 @@
       StartTime: start, EndTime: end, SlotMinutes: Math.max(5, +$('#wStep').value || 20),
       MaxNewConsultations: +$('#wMaxNew').value || 0, MaxFollowups: +$('#wMaxFollow').value || 0, IsActive: true, UpdatedAt: new Date().toISOString()
     };
-    await B.q(B.db.from('DoctorWeeklySchedules').upsert(days.map((d) => ({ ...base, Weekday: d })), { onConflict: 'DoctorName,Weekday' }));
+    const rows = days.map((d) => ({ ...base, Weekday: d }));
+    try { await B.q(B.db.from('DoctorWeeklySchedules').upsert(rows, { onConflict: 'TenantID,DoctorName,Weekday' })); }
+    catch (err) {
+      // before update 009 the schedule is unique per doctor + day only
+      if (!/TenantID|constraint|conflict/i.test(err.message || '')) throw err;
+      await B.q(B.db.from('DoctorWeeklySchedules').upsert(rows, { onConflict: 'DoctorName,Weekday' }));
+    }
     // days that were unticked are removed
     const removed = state.weekly.filter((w) => w.DoctorName === doc && !days.includes(w.Weekday)).map((w) => w.WeeklyID);
     if (removed.length) await B.q(B.db.from('DoctorWeeklySchedules').delete().in('WeeklyID', removed));
