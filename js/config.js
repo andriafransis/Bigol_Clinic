@@ -16,6 +16,9 @@ window.BEGOL_CONFIG = {
   clinicName: '',
   clinicNameEn: '',
   systemName: 'بيجول',
+  systemLogo: 'assets/bigol-logo.png',   // full logo of the whole system (owner only) — login page, side menu
+  systemMark: 'assets/bigol-mark.png',   // small square mark — phone bar (turning 3D), big mark on the login picture
+  loginScene: '',                        // optional picture behind the login page on wide screens
   systemNameEn: 'Begol Clinic System',
   developer: 'آندي (Andy)',
   phone: '',

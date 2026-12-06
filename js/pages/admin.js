@@ -1158,6 +1158,41 @@
     ['#7A2E4A', '#2A0F1C', 'نبيتي'], ['#B26B00', '#2B1D0A', 'ذهبي'], ['#5B3FA0', '#1B1238', 'بنفسجي هادئ']
   ];
   let brandLogo = '', brandTheme = 'light', counterList = [];
+  // system logo + login picture (owner): stored as public files in the "branding" bucket
+  const SYS_LOGO_DEFAULT = 'assets/bigol-logo.png', SYS_MARK_DEFAULT = 'assets/bigol-mark.png', SYS_SCENE_DEFAULT = '';
+  let sysLogo = C.systemLogo || '', sysMark = C.systemMark || '', sysScene = C.loginScene || '';
+  const slaShow = () => {
+    $('#slaImg').src = sysLogo || ''; $('#slaImg').hidden = !sysLogo;
+    $('#slaMark').src = sysMark || ''; $('#slaMark').closest('.sla-mark').hidden = !sysMark;
+  };
+  async function uploadBranding(file, prefix) {
+    const ext = (file.name.split('.').pop() || 'png').toLowerCase().replace(/[^a-z0-9]/g, '');
+    const path = `${prefix}-${Date.now()}.${ext}`;
+    const { error } = await B.db.storage.from('branding').upload(path, file, { contentType: file.type || 'image/png', upsert: true });
+    if (error) throw new Error('الرفع محتاج ملف 007 في Supabase (' + error.message + ')');
+    return B.db.storage.from('branding').getPublicUrl(path).data.publicUrl;
+  }
+  $('#slaFile').addEventListener('change', (e) => {
+    const f = e.target.files[0]; if (!f) return;
+    if (f.size > 3 * 1024 * 1024) { B.toast('الشعار كبير (أكتر من 3 ميجا) — صغّره الأول', 'warn'); e.target.value = ''; return; }
+    B.run(null, async () => { sysLogo = await uploadBranding(f, 'system-logo'); slaShow(); }, 'اترفع — دوس حفظ هوية المركز');
+    e.target.value = '';
+  });
+  $('#slaScene').addEventListener('change', (e) => {
+    const f = e.target.files[0]; if (!f) return;
+    B.run(null, async () => { sysScene = await uploadBranding(f, 'login-scene'); }, 'اترفعت الصورة — دوس حفظ هوية المركز');
+    e.target.value = '';
+  });
+  $('#slaMarkFile').addEventListener('change', (e) => {
+    const f = e.target.files[0]; if (!f) return;
+    B.run(null, async () => { sysMark = await uploadBranding(f, 'system-mark'); slaShow(); }, 'اترفعت العلامة — دوس حفظ هوية المركز');
+    e.target.value = '';
+  });
+  $('#slaDefault').addEventListener('click', () => { sysLogo = SYS_LOGO_DEFAULT; sysMark = SYS_MARK_DEFAULT; slaShow(); });
+  $('#slaAva').addEventListener('click', () => { sysLogo = 'assets/ava-bigol-logo.png'; sysMark = SYS_MARK_DEFAULT; slaShow(); });
+  $('#slaNone').addEventListener('click', () => { sysLogo = ''; sysMark = ''; slaShow(); });
+  $('#slaSceneAva').addEventListener('click', () => { sysScene = 'assets/ava-bigol-scene.jpg'; B.toast('هتظهر بعد الحفظ', 'info'); });
+  $('#slaSceneNone').addEventListener('click', () => { sysScene = ''; B.toast('هترجع العلامة الكبيرة بعد الحفظ', 'info'); });
   // Ticket-machine buttons: [] = automatic by the clinic specialty
   let kbList = [], kbAuto = true;
   const KB_ICONS = ['stethoscope', 'refresh', 'calendar', 'file', 'scan', 'zap', 'scalpel', 'tooth', 'sparkles', 'baby', 'heart', 'ear', 'bone', 'droplet', 'activity', 'ticket', 'pill', 'eye'];
@@ -1292,6 +1327,8 @@
     set('bTicketWidth', String(+c.ticketWidth === 58 ? 58 : 80)); set('bTicketNote', c.ticketNote);
     $('#bTicketLogo').checked = c.ticketShowLogo !== false;
     brandLogo = c.logo || '';
+    sysLogo = c.systemLogo === undefined ? SYS_LOGO_DEFAULT : (c.systemLogo || ''); sysScene = c.loginScene === undefined ? SYS_SCENE_DEFAULT : (c.loginScene || '');
+    sysMark = c.systemMark === undefined ? SYS_MARK_DEFAULT : (c.systemMark || ''); slaShow();
     icoUrls = c.appIcon192 ? { i192: c.appIcon192 } : null; icoSrc = null; icoDirty = false;
     $('#icoBg').value = c.appIconBg || c.sidebarColor || '#0B2239'; $('#icoZoom').value = c.appIconZoom || 70;
     renderIcon();
@@ -1303,6 +1340,7 @@
     const hex = (x, d) => (/^#[0-9a-f]{6}$/i.test(x) ? x : d);
     return {
       clinicName: v('bClinic'), clinicNameEn: v('bClinicEn'), appName: v('bAppName'), systemName: v('bSystem'), systemNameEn: v('bSystemEn'),
+      systemLogo: sysLogo, systemMark: sysMark, loginScene: sysScene,
       phone: v('bPhone'), address: v('bAddress'), ticketFooter: v('bFooter'), developer: v('bDev'), logo: brandLogo,
       primaryColor: hex(v('bPrimaryHex'), B.DEFAULTS.primaryColor), sidebarColor: hex(v('bSidebarHex'), B.DEFAULTS.sidebarColor),
       slotStart: v('bSlotStart') || '16:00', slotEnd: v('bSlotEnd') || '22:00', slotStep: Math.max(5, +v('bSlotStep') || 20),
@@ -1748,6 +1786,7 @@
       f.title = 'اسم المنظومة واسم التطبيق بيتغيروا من المالك بس';
     });
     const ip = $('#icoPreview') && $('#icoPreview').closest('.panel'); if (ip) ip.hidden = true;
+    $('#sysLogoPanel').hidden = true;
     const n = document.createElement('div');
     n.className = 'small muted'; n.textContent = 'اسم النظام واسم التطبيق على الموبايل ثابتين — بيتغيروا من مالك المنظومة بس.';
     const sys = $('#bSystem'); if (sys) sys.closest('.field').appendChild(n);

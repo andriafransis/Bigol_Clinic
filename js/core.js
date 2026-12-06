@@ -107,6 +107,9 @@
   };
 
   /** Center logo if the owner uploaded one, otherwise the iris mark. */
+  /** the system logo (owner setting), or '' to use the iris mark */
+  B.sysLogo = () => String((window.BEGOL_CONFIG || {}).systemLogo || '').trim();
+  B.sysMark = () => String((window.BEGOL_CONFIG || {}).systemMark || '').trim();
   B.mark = function (cls) {
     const c = window.BEGOL_CONFIG;
     return c && c.logo
@@ -251,7 +254,7 @@
   // Center identity (white-label). Defaults live in config.js; the owner
   // edits them from الإدارة ← هوية المركز (table AppSettings).
   // ------------------------------------------------------------------
-  const BRAND_KEYS = ['clinicName', 'clinicNameEn', 'systemName', 'systemNameEn', 'developer', 'phone', 'address',
+  const BRAND_KEYS = ['systemLogo', 'systemMark', 'loginScene', 'clinicName', 'clinicNameEn', 'systemName', 'systemNameEn', 'developer', 'phone', 'address',
     'ticketFooter', 'logo', 'primaryColor', 'sidebarColor', 'currency', 'slotStart', 'slotEnd', 'slotStep', 'counters',
     'dilationMinutes', 'deptLabels', 'theme', 'tvRepeat', 'tvVoice', 'tvTicker', 'tvRate', 'tvPitch', 'tvChime', 'tvCounterText', 'tvClinicText', 'tvShowNames', 'kioskButtons', 'customSpecialties',
     'printPaper', 'printShowLogo', 'printHeaderLine', 'printFooter', 'printSignature', 'printPreprinted', 'printTopSpace',
@@ -362,6 +365,19 @@
       el.textContent = C[k] || (k === 'clinicName' ? (el.dataset.brandEmpty || C.systemName) : '');
     });
     B.$$('[data-brand-mark]', root).forEach((el) => { el.innerHTML = B.mark(el.dataset.brandMark || ''); });
+    // system logo (owner's): login page emblem + scene
+    const logo = B.sysLogo();
+    B.$$('[data-sys-logo]', root).forEach((el) => {
+      el.hidden = !logo;
+      if (!logo) return;
+      el.style.setProperty('--logo-url', `url("${logo.replace(/"/g, '')}")`);
+      const img = el.querySelector('img'); if (img && img.getAttribute('src') !== logo) img.src = logo;
+    });
+    B.$$('[data-sys-fallback]', root).forEach((el) => { el.hidden = !!logo; });
+    B.$$('[data-login-scene]', root).forEach((el) => { el.style.backgroundImage = C.loginScene ? `url("${String(C.loginScene).replace(/"/g, '')}")` : ''; });
+    const mark = B.sysMark();
+    B.$$('[data-sys-mark]', root).forEach((el) => { el.hidden = !mark || !!C.loginScene; if (mark && el.getAttribute('src') !== mark) el.src = mark; });
+    B.$$('.login-art .big-iris', root).forEach((el) => { el.style.display = mark ? 'none' : ''; });
     const t = document.title.split(' — ')[0];
     if (t && !document.title.includes(C.systemName)) document.title = `${t} — ${C.systemName}`;
   };
@@ -448,7 +464,7 @@
   };
   const settingsKey = () => C.store('begol-settings') + (B.tenantId() > 1 ? ':t' + B.tenantId() : '');
   B.settingsKey = settingsKey;
-  const OWNER_KEYS = ['systemName', 'systemNameEn', 'appName', 'developer', 'appIcon192', 'appIcon512', 'appIconMaskable', 'appIcon180', 'appIconBg', 'appIconZoom'];
+  const OWNER_KEYS = ['systemLogo', 'systemMark', 'loginScene', 'systemName', 'systemNameEn', 'appName', 'developer', 'appIcon192', 'appIcon512', 'appIconMaskable', 'appIcon180', 'appIconBg', 'appIconZoom'];
   B.OWNER_KEYS = OWNER_KEYS;
   B.loadSettings = async function () {
     try {
@@ -1129,8 +1145,9 @@
     app.className = 'app';
     app.innerHTML = `
       <aside class="sidebar" aria-label="القائمة الرئيسية">
-        <a class="brand" href="${B.homeFor(u)}">${B.mark()}
-          <span><span class="brand-name">${B.esc(C.systemName)}</span><br><span class="brand-sub">${B.esc(C.clinicName || 'نظام إدارة العيادات')}</span></span></a>
+        <a class="brand ${B.sysLogo() ? 'has-logo' : ''}" href="${B.homeFor(u)}">${B.sysLogo()
+          ? `<span class="side-logo"><img src="${B.esc(B.sysLogo())}" alt="${B.esc(C.systemName)}"></span><span class="brand-sub">${B.esc(C.clinicName || 'نظام إدارة العيادات')}</span>`
+          : `${B.mark()}<span><span class="brand-name">${B.esc(C.systemName)}</span><br><span class="brand-sub">${B.esc(C.clinicName || 'نظام إدارة العيادات')}</span></span>`}</a>
         <nav class="nav">${nav}</nav>
         <div class="sidebar-foot">
           <button class="btn btn-sm install-btn" data-install hidden>${B.icon('download')}تثبيت التطبيق على الجهاز</button>
@@ -1145,9 +1162,9 @@
       </aside>
       <div class="main">
         <header class="topbar">
-          <span class="tb-user" title="${B.esc(u.FullName)}">${B.esc(B.initials(u.FullName))}</span>
+          <button type="button" class="tb-user" data-whoami aria-label="حسابي: ${B.esc(u.FullName)}">${B.icon('user')}</button>
           <a class="tb-brand" href="${B.homeFor(u)}" aria-label="${B.esc(C.systemName)}">
-            <span class="logo-3d" aria-hidden="true"><span class="logo-3d-coin">${B.mark()}</span></span>
+            <span class="logo-3d" aria-hidden="true"><span class="logo-3d-coin ${B.sysMark() ? 'has-mark' : ''}">${B.sysMark() ? `<img src="${B.esc(B.sysMark())}" alt="">` : B.mark()}</span></span>
             <span class="tb-text"><span class="tb-name">${B.esc(C.systemName || 'بيجول')}</span>
               <span class="tb-page">${B.esc(C.clinicName || current.label)}</span></span>
           </a>
@@ -1161,6 +1178,9 @@
       <nav class="bottom-nav" aria-label="التنقل">${bottom}</nav>`;
     document.body.insertBefore(app, document.body.firstChild);
     app.querySelector('.main').appendChild(page);
+    B.$$('[data-whoami]').forEach((b) => b.addEventListener('click', () => {
+      B.toast(`${u.FullName} — ${roleLabel(u.RoleName)}${u.TenantName ? ' • ' + u.TenantName : ''}`, 'info');
+    }));
     B.$$('[data-logout]').forEach((b) => b.addEventListener('click', async () => {
       if (await B.confirm('هل تريد تسجيل الخروج من النظام؟', { title: 'تسجيل الخروج', okText: 'خروج' })) B.signOut();
     }));

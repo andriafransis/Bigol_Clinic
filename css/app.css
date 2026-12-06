@@ -1172,3 +1172,56 @@ body.adm-in-section .adm-hero, body.adm-in-section #adminTabs, body.adm-in-secti
 .input.locked { background: var(--panel-2); color: var(--muted); cursor: not-allowed; }
 .callout.success { background: #E8F7EF; border-color: #A8DFC0; color: #145C36; }
 .callout.success svg { width: 16px; height: 16px; vertical-align: -3px; }
+
+/* ---- system logo (ava BIGOL) ---- */
+.sys-logo { position: relative; display: grid; place-items: center; width: min(320px, 80vw); margin: 0 auto 6px; perspective: 900px; }
+.sys-logo > * { grid-area: 1 / 1; }
+.sys-logo-glow { width: 86%; height: 70%; border-radius: 50%; filter: blur(28px);
+  background: radial-gradient(closest-side, rgba(124, 77, 255, .35), rgba(46, 140, 255, .22) 55%, transparent);
+  animation: le-breathe 5s ease-in-out infinite; }
+.sys-logo-tilt { position: relative; display: block; width: 100%; transform-style: preserve-3d; animation: sys-tilt 9s ease-in-out infinite; }
+.sys-logo-tilt img { display: block; width: 100%; height: auto; filter: drop-shadow(0 14px 22px rgba(30, 40, 120, .22)); }
+/* a light sweep that only lights the logo itself (masked by its own shape) */
+.sys-logo-shine { position: absolute; inset: 0; pointer-events: none;
+  -webkit-mask: var(--logo-url) center / 100% 100% no-repeat; mask: var(--logo-url) center / 100% 100% no-repeat;
+  background: linear-gradient(105deg, transparent 35%, rgba(255, 255, 255, .75) 48%, transparent 60%) no-repeat;
+  background-size: 250% 100%; animation: sys-shine 6s ease-in-out infinite; mix-blend-mode: screen; }
+@keyframes sys-tilt {
+  0%, 100% { transform: rotateY(-10deg) rotateX(4deg) translateY(0); }
+  50% { transform: rotateY(10deg) rotateX(-2deg) translateY(-6px); }
+}
+@keyframes sys-shine { 0%, 55% { background-position: 150% 0; } 85%, 100% { background-position: -60% 0; } }
+@media (prefers-reduced-motion: reduce) { .sys-logo-tilt, .sys-logo-shine, .sys-logo-glow { animation: none; } }
+.login-centered .brand .sys-logo + .login-emblem + .brand-name + .brand-sub { margin-top: 2px; }
+
+/* login picture on wide screens */
+.login-art[data-login-scene] { background-size: cover; background-position: center; }
+.login-art[data-login-scene][style*="background-image"]::before { content: ""; position: absolute; inset: 0;
+  background: linear-gradient(180deg, rgba(11, 34, 57, .55) 0%, rgba(11, 34, 57, .15) 40%, rgba(11, 34, 57, .85) 100%); }
+.login-art[data-login-scene][style*="background-image"] .big-iris { display: none; }
+
+/* phone bar + side menu */
+.topbar .tb-logo { display: grid; place-items: center; background: #fff; border-radius: 12px; padding: 3px 10px; height: 40px;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, .25); }
+.topbar .tb-logo img { height: 34px; width: auto; display: block; }
+.topbar .tb-user { border: 0; cursor: pointer; }
+.topbar .tb-user svg { width: 18px; height: 18px; }
+.sidebar .brand.has-logo { flex-direction: column; align-items: stretch; gap: 6px; }
+.side-logo { display: block; background: #fff; border-radius: 14px; padding: 8px 12px; }
+.side-logo img { display: block; width: 100%; height: auto; max-height: 92px; object-fit: contain; }
+.sidebar .brand.has-logo .brand-sub { text-align: center; }
+.login-art[data-login-scene][style*="background-image"] > .row { display: none; }
+.sys-logo-admin { display: flex; gap: 18px; align-items: center; flex-wrap: wrap; }
+.sla-prev { width: 220px; height: 150px; border-radius: 14px; background: linear-gradient(135deg, #F4F7FA, #E7EEF4); display: grid; place-items: center; padding: 10px; flex: none; }
+.sla-prev img { max-width: 100%; max-height: 100%; object-fit: contain; }
+.login-art[data-login-scene][style*="background-image"] { justify-content: flex-end; }
+/* B mark: white coin in the phone bar, big turning mark on the login picture */
+.logo-3d-coin.has-mark { background: #fff; border-radius: 12px; padding: 3px; box-shadow: 0 6px 16px rgba(0, 0, 0, .28); }
+.logo-3d-coin.has-mark img { width: 100%; height: 100%; object-fit: contain; border-radius: 0; }
+.login-art .big-mark { position: absolute; width: 440px; max-width: 72%; inset-inline: 0; margin-inline: auto; top: 12%; opacity: .95;
+  filter: drop-shadow(0 30px 60px rgba(124, 77, 255, .45)); animation: big-mark-turn 12s ease-in-out infinite; transform-style: preserve-3d; }
+@keyframes big-mark-turn { 0%, 100% { transform: perspective(1200px) rotateY(-16deg) rotateX(6deg) translateY(0); } 50% { transform: perspective(1200px) rotateY(16deg) rotateX(-4deg) translateY(-14px); } }
+@media (prefers-reduced-motion: reduce) { .login-art .big-mark { animation: none; } }
+.sla-prev { position: relative; }
+.sla-mark { position: absolute; inset-inline-start: 8px; bottom: 8px; width: 44px; height: 44px; background: #fff; border-radius: 10px; padding: 3px; box-shadow: 0 4px 10px rgba(0,0,0,.18); }
+.sla-mark img { width: 100%; height: 100%; object-fit: contain; }

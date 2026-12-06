@@ -7,7 +7,7 @@
   <meta name="description" content="بيجول — نظام إدارة العيادات والمراكز الطبية">
   <meta name="theme-color" content="#0B2239">
   <link rel="manifest" href="manifest.webmanifest">
-  <link rel="icon" href="assets/icons/favicon.svg" type="image/svg+xml">
+  <link rel="icon" href="assets/icons/favicon-64.png" type="image/png">
   <link rel="apple-touch-icon" href="assets/icons/apple-touch-180.png">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -23,7 +23,8 @@
 </head>
 <body>
   <div class="login">
-    <section class="login-art" aria-hidden="true">
+    <section class="login-art" aria-hidden="true" data-login-scene>
+      <img class="big-mark" data-sys-mark hidden alt="">
       <svg class="big-iris" viewBox="0 0 720 720" fill="none" stroke="currentColor">
         <circle class="ring-draw" cx="360" cy="360" r="340" stroke-width="1.5" opacity=".35"/>
         <circle class="ring-draw d2" cx="360" cy="360" r="250" stroke-width="2" opacity=".55"/>
@@ -31,7 +32,7 @@
         <circle cx="360" cy="360" r="82" fill="currentColor" stroke="none" opacity=".95"/>
         <circle cx="392" cy="326" r="20" fill="#0B2239" stroke="none"/>
       </svg>
-      <div class="row" style="position:relative;gap:12px">
+      <div class="row" style="position:relative;gap:12px" data-sys-fallback>
         <span data-brand-mark style="width:40px;height:40px;color:#5FD0D6;display:block"></span>
         <div><div style="font-weight:700;font-size:18px" data-brand="systemName">بيجول</div><div style="color:#8FA6BA;font-size:13px" data-brand="systemNameEn">Begol Clinic System</div></div>
       </div>
@@ -44,11 +45,12 @@
     <section class="login-panel">
       <div class="login-card login-centered" style="max-width:520px">
         <div class="brand">
-          <span class="login-emblem" aria-hidden="true">
+          <span class="sys-logo" data-sys-logo hidden><span class="sys-logo-glow"></span><span class="sys-logo-tilt"><img src="assets/bigol-logo.png" alt="" data-brand-alt><span class="sys-logo-shine"></span></span></span>
+          <span class="login-emblem" aria-hidden="true" data-sys-fallback>
             <span class="le-glow"></span><span class="le-ring"></span><span class="le-ring le-ring-2"></span>
             <span class="logo-3d logo-3d-lg"><span class="logo-3d-coin" data-brand-mark></span></span>
           </span>
-          <span class="brand-name" data-brand="systemName">بيجول</span>
+          <span class="brand-name" data-brand="systemName" data-sys-fallback>بيجول</span>
           <span class="brand-sub" data-brand="clinicName" data-brand-empty="نظام إدارة العيادات"></span>
         </div>
         <h2 id="sHead">طلب حساب جديد</h2>

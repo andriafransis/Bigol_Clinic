@@ -6,7 +6,7 @@
   <title>الإدارة — بيجول</title>
   <meta name="theme-color" content="#0B2239">
   <link rel="manifest" href="manifest.webmanifest">
-  <link rel="icon" href="assets/icons/favicon.svg" type="image/svg+xml">
+  <link rel="icon" href="assets/icons/favicon-64.png" type="image/png">
   <link rel="apple-touch-icon" href="assets/icons/apple-touch-180.png">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -549,6 +549,36 @@
   <section data-pane="brand" class="split wide-side" hidden>
     <form class="stack" id="brandForm" autocomplete="off">
       <div class="callout info">هذه الإعدادات تظهر لمالك النظام فقط. أي تغيير هنا يظهر فوراً في كل الشاشات والمطبوعات وشاشة الدخول، ويصلح لبيع النظام لأي مركز آخر.</div>
+      <div class="panel" id="sysLogoPanel">
+        <div class="panel-head"><div class="panel-title"><span data-i="image"></span>شعار المنظومة (صفحة الدخول، الموبايل، القايمة الجانبية)</div></div>
+        <div class="panel-body">
+          <div class="sys-logo-admin">
+            <div class="sla-prev"><img id="slaImg" alt=""><span class="sla-mark"><img id="slaMark" alt=""></span></div>
+            <div class="stack" style="gap:8px;flex:1;min-width:240px">
+              <div class="row" style="gap:8px">
+                <label class="btn" for="slaFile" data-i="upload">رفع شعار جديد</label>
+                <input type="file" id="slaFile" accept="image/png,image/webp,image/svg+xml,image/jpeg" class="sr-only">
+                <label class="btn" for="slaMarkFile" data-i="upload">رفع العلامة الصغيرة (مربعة)</label>
+                <input type="file" id="slaMarkFile" accept="image/png,image/webp,image/svg+xml" class="sr-only">
+              </div>
+              <div class="row" style="gap:8px">
+                <span class="small muted">جاهز:</span>
+                <button type="button" class="btn btn-sm" id="slaDefault">BIGOL solution</button>
+                <button type="button" class="btn btn-sm" id="slaAva">ava BIGOL solution</button>
+                <button type="button" class="btn btn-sm btn-ghost" id="slaNone" data-i="x">من غير شعار (العين)</button>
+              </div>
+              <div class="row" style="gap:8px">
+                <label class="btn btn-sm" for="slaScene" data-i="image">صورة خلفية صفحة الدخول (الكمبيوتر)</label>
+                <input type="file" id="slaScene" accept="image/jpeg,image/png,image/webp" class="sr-only">
+                <button type="button" class="btn btn-sm btn-ghost" id="slaSceneAva">صورة ava BIGOL</button>
+                <button type="button" class="btn btn-sm btn-ghost" id="slaSceneNone">العلامة الكبيرة بدل الصورة</button>
+              </div>
+              <div class="small muted">أحسن شعار: PNG بخلفية شفافة، عرضه 800 بكسل أو أكبر. الشعار بيتحرك 3D في صفحة الدخول، وبيظهر في نص الشريط اللي فوق على الموبايل وفي القايمة الجانبية. ده لكل العيادات، وإنت بس اللي تقدر تغيّره. بيتحفظ لما تدوس "حفظ هوية المركز".</div>
+            </div>
+          </div>
+        </div>
+      </div>
+
       <div class="panel">
         <div class="panel-head"><div class="panel-title"><span data-i="building"></span>بيانات المركز</div></div>
         <div class="panel-body grid g-2">

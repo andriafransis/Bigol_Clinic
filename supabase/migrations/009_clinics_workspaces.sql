@@ -224,7 +224,7 @@ begin
   if jsonb_typeof(p_data) <> 'object' then raise exception 'بيانات غير صالحة'; end if;
   -- اسم المنظومة واسم/أيقونة التطبيق على الموبايل: للمالك بس، محدش غيره يقدر يغيّرهم
   if not public.app_is_super_admin() then
-    p_data := p_data - array['systemName', 'systemNameEn', 'appName', 'developer',
+    p_data := p_data - array['systemLogo', 'systemMark', 'loginScene', 'systemName', 'systemNameEn', 'appName', 'developer',
                              'appIcon192', 'appIcon512', 'appIconMaskable', 'appIcon180', 'appIconBg', 'appIconZoom'];
   end if;
   if length(p_data::text) > 900000 then raise exception 'حجم الإعدادات كبير جداً (صغّر الشعار)'; end if;
