@@ -23,7 +23,7 @@
     state.doctors = doctors || [];
     state.insurers = insurers || [];
 
-    $('#cmbDept').innerHTML = C.departments.map((d) => `<option value="${esc(d.id)}">${esc(d.label)}</option>`).join('');
+    $('#cmbDept').innerHTML = B.activeDepts().map((d) => `<option value="${esc(d.id)}">${esc(d.label)}</option>`).join('');
     $('#cmbDoctor').innerHTML = '<option value="">بدون تحديد (عيادة عامة)</option>' +
       state.doctors.map((d) => `<option value="${esc(d.FullName)}">د. ${esc(d.FullName)}${d.Title ? ' — ' + esc(d.Title) : ''}</option>`).join('');
     $('#insuranceCompany').innerHTML = '<option value="">اختر الجهة</option>' +
@@ -296,8 +296,10 @@
     $('#cmbService').innerHTML = list.length
       ? list.map((s) => `<option value="${s.ServiceID}">${esc(s.ServiceName)}</option>`).join('')
       : '<option value="">لا توجد خدمات مسعّرة لهذا القسم (أضفها من الإدارة)</option>';
-    $('#visitTypeBox').hidden = dept !== 'عيادة الكشف';
-    $('#eyeScopeBox').hidden = dept === 'عيادة الكشف';
+    const form = B.deptForm(dept);
+    $('#visitTypeBox').hidden = form !== 'clinic';
+    $('#eyeScopeBox').hidden = form === 'clinic';
+    B.fillSides($('#cmbEye'), dept, true);
     calcPrice();
   }
 
@@ -306,11 +308,12 @@
     const s = state.services.find((x) => String(x.ServiceID) === $('#cmbService').value);
     let price = 0;
     if (s) {
-      if (dept === 'عيادة الكشف') {
+      const form = B.deptForm(dept);
+      if (form === 'clinic') {
         const vt = $('#cmbVisitType').value;
         price = vt === 'كشف جديد' ? Number(s.Price || 0) : vt === 'استشارة' ? Number(s.FollowupPrice || 0) : 0;
-      } else if (dept === 'وحدة العمليات') {
-        price = Number(s.Price || 0);
+      } else if (form === 'surgery' || !B.isEyeDept(dept)) {
+        price = Number(s.Price || s.PriceSingle || 0);
       } else {
         const single = Number(s.PriceSingle || s.Price || 0);
         price = $('#cmbEye').value.includes('OU') ? Number(s.PriceBoth || single * 2) : single;
@@ -337,7 +340,7 @@
     hint.hidden = true;
     const p = state.patient;
     const s = state.services.find((x) => String(x.ServiceID) === $('#cmbService').value);
-    if (!p || !s || $('#cmbDept').value !== 'عيادة الكشف') return;
+    if (!p || !s || B.deptForm($('#cmbDept').value) !== 'clinic') return;
     const seq = ++followSeq;
     const rows = await B.q(B.db.from('PatientQueue').select('VisitDate,ServiceType,VisitType')
       .eq('PatientID', p.PatientID).eq('ServiceType', s.ServiceName).eq('VisitType', 'كشف جديد')
@@ -379,8 +382,9 @@
     const s = state.services.find((x) => String(x.ServiceID) === $('#cmbService').value);
     if (!s) { B.toast('اختر الخدمة أولاً', 'warn'); return; }
     const dept = $('#cmbDept').value;
-    const eye = dept === 'عيادة الكشف' ? 'العينين' : $('#cmbEye').value;
-    const visitType = dept === 'عيادة الكشف' ? $('#cmbVisitType').value : null;
+    const isClinic = B.deptForm(dept) === 'clinic';
+    const eye = isClinic ? (B.isEyeDept(dept) ? 'العينين' : 'عام') : $('#cmbEye').value;
+    const visitType = isClinic ? $('#cmbVisitType').value : null;
     const price = Number($('#txtPrice').value || 0);
     const doctor = $('#cmbDoctor').value;
 
@@ -411,7 +415,7 @@
       ${row('المريض', p.FullName)}
       ${row('القسم', t.dept)}
       ${row('الخدمة', t.service + (t.visitType ? ' — ' + t.visitType : ''))}
-      ${t.dept !== 'عيادة الكشف' ? row('العين', t.eye) : ''}
+      ${B.deptForm(t.dept) !== 'clinic' && t.eye !== 'لا ينطبق' ? row(B.isEyeDept(t.dept) ? 'العين' : 'الجهة', t.eye) : ''}
       ${row('الطبيب', t.doctor ? 'د. ' + t.doctor : 'عيادة عامة')}
       ${row('الرسوم', B.money(t.price))}
       ${t.PaymentMethod === 'تأمين' ? row('يدفع المريض', B.money(t.PatientShare)) : ''}
@@ -546,7 +550,7 @@
       <td data-label="التاريخ">${B.fmtDate(t.VisitDate)}</td>
       <td data-label="الدور"><span class="num">${t.QueueNumber}</span></td>
       <td data-label="الخدمة"><b>${esc(t.ServiceType || '—')}</b><div class="small muted">${esc(t.Department)}</div></td>
-      <td data-label="العين">${t.Department !== 'عيادة الكشف' ? B.eyeChip(t.EyeSide) : '—'}</td>
+      <td data-label="العين">${B.deptForm(t.Department) !== 'clinic' && B.isEyeDept(t.Department) ? B.eyeChip(t.EyeSide) : esc(B.deptForm(t.Department) !== 'clinic' && t.EyeSide !== 'لا ينطبق' ? t.EyeSide || '—' : '—')}</td>
       <td data-label="الطبيب">${esc(t.DoctorName || 'عيادة عامة')}</td>
       <td data-label="المبلغ"><span class="num">${B.money(t.Price)}</span></td>
       <td data-label="الحالة">${B.statusChip(t.Status)}</td></tr>`).join('')

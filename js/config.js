@@ -32,6 +32,9 @@ window.BEGOL_CONFIG = {
   slotStep: 20,
   counters: ['شباك 1', 'شباك 2', 'شباك 3'],
 
+  // Name under the app icon on phones (empty = first words of clinicName)
+  appName: '',
+
   // Look & feel: 'light' | 'dark' | 'auto' (each user can still switch on his device)
   theme: 'light',
 
@@ -64,10 +67,12 @@ window.BEGOL_CONFIG = {
   dilationMinutes: { cyclo: 45, default: 15 },
 
   departments: [
-    { id: 'عيادة الكشف',   label: 'عيادة الكشف',          icon: 'stethoscope' },
-    { id: 'وحدة الفحوصات', label: 'الفحوصات والأشعة',     icon: 'scan' },
-    { id: 'وحدة الليزر',   label: 'الليزر والشبكية',      icon: 'zap' },
-    { id: 'وحدة العمليات', label: 'العمليات الجراحية',    icon: 'scalpel' }
+    // form: clinic (كشف) | scans (فحوصات / تقارير) | laser (جلسات) | surgery (عمليات)
+    // specialty: which exam chart the doctor gets (see js/specialties.js)
+    { id: 'عيادة الكشف',   label: 'عيادة الكشف',          icon: 'stethoscope', form: 'clinic',  specialty: 'eye' },
+    { id: 'وحدة الفحوصات', label: 'الفحوصات والأشعة',     icon: 'scan',        form: 'scans',   specialty: 'eye' },
+    { id: 'وحدة الليزر',   label: 'الليزر والشبكية',      icon: 'zap',         form: 'laser',   specialty: 'eye' },
+    { id: 'وحدة العمليات', label: 'العمليات الجراحية',    icon: 'scalpel',     form: 'surgery', specialty: 'eye' }
   ]
 };
 

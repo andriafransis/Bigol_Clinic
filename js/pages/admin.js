@@ -16,6 +16,7 @@
     if (tab === 'audit') B.run(null, loadAudit);
     if (tab === 'monitor') B.run(null, loadMonitor);
     if (tab === 'rooms') B.run(null, loadRooms);
+    if (tab === 'catalog') { resetCat(); B.run(null, loadCatalog); }
     if (tab === 'patients' && !ptLoaded) { ptLoaded = true; B.run(null, loadPatients); }
     if (tab === 'reports' && !reportLoaded) { reportLoaded = true; B.run(null, loadReport); }
     history.replaceState(null, '', '#' + tab);
@@ -71,14 +72,18 @@
     'وحدة العمليات': ['إزالة مياه بيضاء وزرع عدسة بالفاكو (Phaco)', 'مياه بيضاء بالفيمتو وعدسة متعددة البؤر (FLACS)', 'زرع عدسة توريك (Toric IOL)', 'استئصال الجسم الزجاجي (Vitrectomy)', 'حقن داخل العين (Anti-VEGF)', 'ترقيع القرنية (PKP)', 'زرع عدسات ICL', 'إصلاح الحول (Strabismus)']
   };
 
-  $('#srvCategory').innerHTML = C.departments.map((d) => `<option value="${esc(d.id)}">${esc(d.label)}</option>`).join('');
+  // clinic → new / follow-up prices, eye procedures → one eye / both eyes, others → one price
+  const priceMode = (cat) => { const f = B.deptForm(cat); return f === 'clinic' ? 'clinic' : (f !== 'surgery' && B.isEyeDept(cat) ? 'eyes' : 'single'); };
+  $('#srvCategory').innerHTML = B.allDepts().map((d) => `<option value="${esc(d.id)}">${esc(d.label)}</option>`).join('');
   $('#srvFilter').innerHTML = `<button type="button" data-f="all" class="active">الكل</button>` + C.departments.map((d) => `<button type="button" data-f="${esc(d.id)}">${esc(d.label)}</button>`).join('');
 
   function onSrvCategory() {
     const cat = $('#srvCategory').value;
-    B.$$('.cat-clinic').forEach((e) => (e.hidden = cat !== 'عيادة الكشف'));
-    B.$$('.cat-eye').forEach((e) => (e.hidden = !(cat === 'وحدة الفحوصات' || cat === 'وحدة الليزر')));
-    B.$$('.cat-surgery').forEach((e) => (e.hidden = cat !== 'وحدة العمليات'));
+    const mode = priceMode(cat);
+    B.$$('.cat-clinic').forEach((e) => (e.hidden = mode !== 'clinic'));
+    B.$$('.cat-eye').forEach((e) => (e.hidden = mode !== 'eyes'));
+    B.$$('.cat-surgery').forEach((e) => (e.hidden = mode !== 'single'));
+    const lab = document.querySelector('label[for="srvSurgPrice"]'); if (lab) lab.textContent = B.deptForm(cat) === 'surgery' ? 'سعر العملية الإجمالي' : 'سعر الخدمة';
     $('#srvPresets').innerHTML = (PRESETS[cat] || []).map((v) => `<option value="${esc(v)}">`).join('');
   }
   $('#srvCategory').addEventListener('change', onSrvCategory);
@@ -89,8 +94,8 @@
     renderServices();
   }
   function priceCell(s) {
-    if (s.Category === 'عيادة الكشف') return `<b class="num">${B.money(s.Price)}</b><div class="small muted">استشارة <span class="num">${B.money(s.FollowupPrice)}</span> خلال ${esc(s.FollowupDays || 14)} يوم</div>`;
-    if (s.Category === 'وحدة العمليات') return `<b class="num">${B.money(s.Price)}</b>`;
+    if (priceMode(s.Category) === 'clinic') return `<b class="num">${B.money(s.Price)}</b><div class="small muted">استشارة <span class="num">${B.money(s.FollowupPrice)}</span> خلال ${esc(s.FollowupDays || 14)} يوم</div>`;
+    if (priceMode(s.Category) === 'single') return `<b class="num">${B.money(s.Price)}</b>`;
     return `<span class="chip chip-od">عين <span class="num">${B.money(s.PriceSingle || s.Price)}</span></span> <span class="chip chip-ou">عينين <span class="num">${B.money(s.PriceBoth || (s.PriceSingle || s.Price) * 2)}</span></span>`;
   }
   function renderServices() {
@@ -139,8 +144,8 @@
       if (!name) throw new Error('اكتب اسم الخدمة');
       const n = (id) => Number($('#' + id).value || 0);
       const row = { Category: cat, ServiceName: name, IsActive: $('#srvActive').checked, EyeSide: 'عام' };
-      if (cat === 'عيادة الكشف') Object.assign(row, { Price: n('srvPrice'), FollowupPrice: n('srvFollowPrice'), FollowupDays: n('srvFollowDays') || 14, PriceSingle: 0, PriceBoth: 0 });
-      else if (cat === 'وحدة العمليات') Object.assign(row, { Price: n('srvSurgPrice'), PriceSingle: 0, PriceBoth: 0 });
+      if (priceMode(cat) === 'clinic') Object.assign(row, { Price: n('srvPrice'), FollowupPrice: n('srvFollowPrice'), FollowupDays: n('srvFollowDays') || 14, PriceSingle: 0, PriceBoth: 0 });
+      else if (priceMode(cat) === 'single') Object.assign(row, { Price: n('srvSurgPrice'), PriceSingle: 0, PriceBoth: 0 });
       else Object.assign(row, { Price: n('srvSingle'), PriceSingle: n('srvSingle'), PriceBoth: n('srvBoth') || n('srvSingle') * 2 });
       const id = $('#srvId').value;
       const adv = {
@@ -225,6 +230,7 @@
       <td data-label="المستخدم"><div class="row" style="flex-wrap:nowrap"><span class="avatar">${esc(B.initials(u.FullName))}</span><div><b>${esc(u.FullName)}</b>${u.IsSuperAdmin ? ' <span class="chip chip-ink">مالك النظام</span>' : ''}<div class="small muted ltr">${esc(u.Username)}</div></div></div></td>
       <td data-label="الدور"><span class="chip chip-iris">${esc(B.roleLabel(roleName(u)))}</span>${u.Notes ? `<div class="small muted">${esc(u.Notes)}</div>` : ''}</td>
       <td data-label="الشاشات"><div class="row" style="gap:4px">${String(u.AllowedScreens || '').split(',').filter(Boolean).map((s) => `<span class="chip">${esc(SCREEN_LABEL[s.trim()] || s)}</span>`).join('')}
+        ${u.AllowedDepts ? String(u.AllowedDepts).split(',').map((r) => `<span class="chip chip-iris">${esc(B.deptLabel(r.trim()))}</span>`).join('') : ''}
         ${u.AllowedRooms ? String(u.AllowedRooms).split(',').map((r) => `<span class="chip chip-ink">${esc(r)}</span>`).join('') : ''}</div></td>
       <td data-label="الدخول">${u.IsActive === false ? '<span class="chip chip-red">موقوف</span>' : u.AuthUserId ? '<span class="chip chip-green">مفعّل</span>' : '<span class="chip chip-amber">بدون كلمة مرور</span>'}</td>
       <td class="actions">${u.IsSuperAdmin && !me.IsSuperAdmin ? '<span class="small muted">محمي</span>' : `<button class="btn btn-sm" data-edit-user="${u.UserID}">${B.icon('edit')}تعديل</button>`}</td></tr>`).join('');
@@ -248,6 +254,8 @@
     $('#uActive').checked = u.IsActive !== false;
     const ur = String(u.AllowedRooms || '').split(',').map((x) => x.trim()).filter(Boolean);
     B.$$('#roomsBox input').forEach((i) => { i.checked = ur.includes(i.value); });
+    const ud = String(u.AllowedDepts || '').split(',').map((x) => x.trim()).filter(Boolean);
+    B.$$('#deptsBox input').forEach((i) => { i.checked = ud.includes(i.value); });
     $('#userFormTitle').textContent = 'تعديل مستخدم'; $('#userDelete').hidden = u.UserID === me.UserID;
   });
   $('#userForm').addEventListener('submit', (e) => {
@@ -262,9 +270,14 @@
         p_is_active: $('#uActive').checked
       });
       const uid = +$('#userId').value || +savedId || 0;
-      if (rooms.length && uid) {
-        const picked = B.$$('#roomsBox input:checked').map((i) => i.value);
-        await B.rpc('admin_set_user_rooms', { p_user_id: uid, p_rooms: picked.join(',') }).catch(() => {});
+      if (uid) {
+        const pickedRooms = B.$$('#roomsBox input:checked').map((i) => i.value).join(',');
+        const pickedDepts = B.$$('#deptsBox input:checked').map((i) => i.value).join(',');
+        try { await B.rpc('admin_set_user_access', { p_user_id: uid, p_rooms: pickedRooms, p_depts: pickedDepts }); }
+        catch (err) {
+          if (rooms.length) await B.rpc('admin_set_user_rooms', { p_user_id: uid, p_rooms: pickedRooms }).catch(() => {});
+          if (pickedDepts) B.toast('تحديد الأقسام للمستخدم محتاج تشغيل ملف 007 في Supabase', 'warn');
+        }
       }
       B.toast('تم حفظ المستخدم', 'success'); resetUser(); await loadUsers();
     });
@@ -413,6 +426,176 @@
       <div class="box">${B.$$('#rStats .stat').map((s) => `<b>${esc(s.querySelector('.s-lbl').textContent)}:</b> ${esc(s.querySelector('.s-val').textContent)}`).join(' &nbsp; | &nbsp; ')}</div>
       <h4>حسب القسم</h4>${t('rByDept')}<h4>حسب الطبيب</h4>${t('rByDoc')}<h4>أكثر الخدمات</h4>${t('rBySrv')}<h4>نقدي وتأمين</h4>${t('rByPay')}
       <div class="foot">طُبع بواسطة ${esc(me.FullName)} — ${B.fmtDateTime(new Date())}</div>`, { title: 'تقرير النشاط' });
+  });
+
+  // ------------------------------------------------------------------
+  // Departments & specialties (saved in the centre settings)
+  // ------------------------------------------------------------------
+  const SPEC = window.BEGOL_SPECIALTIES || {};
+  const SPEC_LIST = window.BEGOL_SPECIALTY_LIST || [['eye', 'عيون']];
+  const FORM_LABEL = { clinic: 'كشف', scans: 'فحوصات وتقارير', laser: 'جلسات وإجراءات', surgery: 'عمليات' };
+  const FORM_ICON = { clinic: 'stethoscope', scans: 'scan', laser: 'zap', surgery: 'scalpel' };
+  let depts = C.departments.map((d) => ({ ...d }));
+  const LIC = me.License || null;
+  const allowedSpec = LIC && Array.isArray(LIC.specialties) && LIC.specialties.length ? LIC.specialties : null;
+  const SPEC_OK = SPEC_LIST.filter(([k]) => !allowedSpec || allowedSpec.includes(k));
+  if (LIC) {
+    const PLAN = { clinic: 'عيادة', center: 'مركز طبي', hospital: 'مستشفى' };
+    const used = depts.filter((d) => !d.hidden).length;
+    const left = LIC.daysLeft;
+    $('#licCard').hidden = false;
+    $('#licCard').innerHTML = `
+      <div class="lic-main"><span class="lic-icon">${B.icon('key')}</span>
+        <div><div class="small muted">الترخيص</div><b>${esc(PLAN[LIC.plan] || LIC.plan)}${LIC.customer ? ' — ' + esc(LIC.customer) : ''}</b></div></div>
+      <div class="lic-stat"><small>الأقسام</small><b>${used}${LIC.maxDepartments ? ' / ' + LIC.maxDepartments : ' (بدون حد)'}</b></div>
+      <div class="lic-stat"><small>المستخدمين</small><b>${LIC.users ?? '—'}${LIC.maxUsers ? ' / ' + LIC.maxUsers : ' (بدون حد)'}</b></div>
+      <div class="lic-stat"><small>التخصصات</small><b>${allowedSpec ? allowedSpec.map((k) => esc((SPEC[k] || {}).label || k)).join('، ') : 'كل التخصصات'}</b></div>
+      <div class="lic-stat ${left !== null && left !== undefined && left <= 14 ? 'warn' : ''}"><small>صالح حتى</small><b>${LIC.expiresAt ? esc(B.fmtDate(LIC.expiresAt)) + (left !== null ? ` (${left} يوم)` : '') : 'مفتوح'}</b></div>
+      <div class="small muted lic-note">لتكبير الترخيص (أقسام أو تخصصات أو مستخدمين أكتر) تواصل مع مطوّر البرنامج.</div>`;
+  }
+  $('#deptSpec').innerHTML = SPEC_OK.map(([k, l]) => `<option value="${k}">${esc(l)}</option>`).join('');
+  $('#deptQuick').innerHTML = SPEC_OK.filter(([k]) => k !== 'eye' || allowedSpec).map(([k, l]) =>
+    `<button type="button" class="btn btn-sm" data-quick="${k}">${B.icon('plus')}عيادة ${esc(l)}</button>`).join('');
+  function renderDeptsBox() {
+    const keep = B.$$('#deptsBox input:checked').map((i) => i.value);
+    $('#deptsBox').innerHTML = depts.filter((d) => !d.hidden).map((d) => `<label class="check"><input type="checkbox" value="${esc(d.id)}" ${keep.includes(d.id) ? 'checked' : ''}>${esc(d.label)}</label>`).join('');
+  }
+  function renderDepts() {
+    renderDeptsBox();
+    $('#deptCount').textContent = depts.length;
+    $('#deptTable tbody').innerHTML = depts.map((d, i) => `<tr>
+      <td data-label="القسم"><span class="strong">${B.icon(d.icon || FORM_ICON[d.form])} ${esc(d.label)}</span>${d.label !== d.id ? `<div class="small muted">الاسم الأصلي: ${esc(d.id)}</div>` : ''}</td>
+      <td data-label="نوع الشغل">${esc(FORM_LABEL[d.form] || d.form)}</td>
+      <td data-label="التخصص"><span class="chip chip-iris">${esc((SPEC[d.specialty] || {}).label || d.specialty)}</span></td>
+      <td data-label="الحالة">${d.hidden ? '<span class="chip">موقوف</span>' : '<span class="chip chip-green">شغال</span>'}</td>
+      <td class="actions"><div class="row" style="gap:4px;justify-content:flex-end">
+        <button class="btn-icon" data-move="${i}" data-dir="-1" title="لفوق" ${i === 0 ? 'disabled' : ''}>${B.icon('chevron-up')}</button>
+        <button class="btn-icon" data-move="${i}" data-dir="1" title="لتحت" ${i === depts.length - 1 ? 'disabled' : ''}>${B.icon('chevron-down')}</button>
+        <button class="btn btn-sm" data-edit-dept="${i}">${B.icon('edit')}تعديل</button></div></td></tr>`).join('');
+  }
+  async function saveDepts(msg) {
+    if (!me.IsSuperAdmin) throw new Error('تعديل الأقسام لمالك النظام فقط');
+    const clean = depts.map((d) => ({ id: d.id, label: d.label, form: d.form, specialty: d.specialty, icon: d.icon || FORM_ICON[d.form], hidden: !!d.hidden }));
+    await B.rpc('save_app_settings', { p_data: { departments: clean } });
+    C.departments = clean.map((d) => ({ ...d }));
+    try { const st = JSON.parse(localStorage.getItem('begol-settings') || '{}'); st.departments = clean; localStorage.setItem('begol-settings', JSON.stringify(st)); } catch (e) { /* ignore */ }
+    renderDepts();
+    B.toast(msg || 'تم حفظ الأقسام', 'success');
+  }
+  const resetDept = () => { $('#deptForm').reset(); $('#deptId').value = ''; $('#deptForm2').value = 'clinic'; $('#deptSpec').value = (SPEC_OK[0] || ['general'])[0]; $('#deptFormTitle').textContent = 'قسم جديد'; $('#deptDelete').hidden = true; };
+  $('#deptNew').addEventListener('click', resetDept);
+  $('#deptQuick').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-quick]'); if (!b) return;
+    resetDept();
+    $('#deptLabel').value = 'عيادة ' + ((SPEC[b.dataset.quick] || {}).label || '').split(' / ')[0];
+    $('#deptSpec').value = b.dataset.quick;
+    $('#deptLabel').focus();
+    B.toast('راجع الاسم واضغط حفظ', 'info');
+  });
+  $('#deptTable').addEventListener('click', (e) => {
+    const mv = e.target.closest('[data-move]');
+    if (mv) {
+      const i = +mv.dataset.move, j = i + +mv.dataset.dir;
+      if (j < 0 || j >= depts.length) return;
+      [depts[i], depts[j]] = [depts[j], depts[i]];
+      B.run(null, () => saveDepts('تم تغيير الترتيب'));
+      return;
+    }
+    const b = e.target.closest('[data-edit-dept]'); if (!b) return;
+    const d = depts[+b.dataset.editDept];
+    $('#deptId').value = d.id; $('#deptLabel').value = d.label; $('#deptForm2').value = d.form; $('#deptSpec').value = d.specialty || 'eye';
+    $('#deptHidden').checked = !!d.hidden; $('#deptFormTitle').textContent = 'تعديل ' + d.label; $('#deptDelete').hidden = false;
+  });
+  $('#deptForm').addEventListener('submit', (e) => {
+    e.preventDefault();
+    B.run(e.submitter, async () => {
+      const label = $('#deptLabel').value.trim();
+      if (!label) throw new Error('اكتب اسم القسم');
+      const row = { label, form: $('#deptForm2').value, specialty: $('#deptSpec').value, hidden: $('#deptHidden').checked };
+      row.icon = FORM_ICON[row.form];
+      const id = $('#deptId').value;
+      if (id) Object.assign(depts.find((d) => d.id === id), row);
+      else {
+        if (depts.some((d) => d.id === label || d.label === label)) throw new Error('فيه قسم بنفس الاسم');
+        depts.push({ id: label, ...row });
+      }
+      await saveDepts();
+      resetDept();
+    });
+  });
+  $('#deptDelete').addEventListener('click', async (e) => {
+    const id = $('#deptId').value;
+    const used = await B.q(B.db.from('PatientQueue').select('QueueID', { count: 'exact', head: true }).eq('Department', id)).catch(() => 0);
+    if (used) { B.toast('القسم ده عليه زيارات في السجل. استخدم "إيقاف القسم" بدل الحذف.', 'warn'); return; }
+    if (!(await B.confirm(`حذف قسم "${id}"؟`, { danger: true, okText: 'حذف' }))) return;
+    B.run(e.target.closest('button'), async () => { depts = depts.filter((d) => d.id !== id); await saveDepts('تم حذف القسم'); resetDept(); });
+  });
+  renderDepts();
+
+  // ------------------------------------------------------------------
+  // Diagnosis & orders catalogs
+  // ------------------------------------------------------------------
+  let catRows = [];
+  const specOpts = [['all', 'كل التخصصات'], ...SPEC_OK];
+  $('#catSpec').innerHTML = specOpts.map(([k, l]) => `<option value="${k}">${esc(l)}</option>`).join('');
+  $('#catFSpec').innerHTML = '<option value="">كل التخصصات</option>' + specOpts.map(([k, l]) => `<option value="${k}">${esc(l)}</option>`).join('');
+  const catTable = (kind) => (kind === 'dx' ? 'DiagnosisCatalog' : 'OrderCatalog');
+  const catKey = (kind) => (kind === 'dx' ? 'DxID' : 'OrderItemID');
+  async function loadCatalog() {
+    const kind = $('#catFKind').value;
+    let q = B.db.from(catTable(kind)).select('*').order('Specialty').order('SortOrder').order('NameEn').limit(2000);
+    if (kind !== 'dx') q = q.eq('Type', kind);
+    if ($('#catFSpec').value) q = q.eq('Specialty', $('#catFSpec').value);
+    try { catRows = await B.q(q); $('#catMissing').hidden = true; } catch (e) { catRows = []; $('#catMissing').hidden = false; }
+    renderCatalog();
+  }
+  function renderCatalog() {
+    const t = $('#catFText').value.trim().toLowerCase();
+    const rows = catRows.filter((r) => !t || [r.NameEn, r.NameAr, r.Code].some((x) => String(x || '').toLowerCase().includes(t)));
+    $('#catCount').textContent = rows.length;
+    $('#catTable tbody').innerHTML = rows.length ? rows.map((r) => `<tr class="${r.IsActive === false ? 'muted' : ''}">
+      <td data-label="الكود"><span class="ltr strong">${esc(r.Code || '—')}</span></td>
+      <td data-label="الاسم"><div class="ltr strong" style="text-align:start">${esc(r.NameEn)}</div><div class="small muted">${esc(r.NameAr || '')}</div></td>
+      <td data-label="التخصص"><span class="chip">${esc(r.Specialty === 'all' ? 'كل التخصصات' : ((SPEC[r.Specialty] || {}).label || r.Specialty))}</span></td>
+      <td class="actions"><button class="btn btn-sm" data-edit-cat="${r[catKey($('#catFKind').value)]}">${B.icon('edit')}تعديل</button></td></tr>`).join('')
+      : '<tr><td colspan="4" class="muted" style="text-align:center;padding:20px">لا توجد بيانات</td></tr>';
+  }
+  const resetCat = () => {
+    const kind = $('#catFKind').value;
+    $('#catForm').reset(); $('#catId').value = ''; $('#catKind').value = kind; $('#catKind').disabled = false;
+    $('#catSpec').value = $('#catFSpec').value || 'all'; $('#catActive').checked = true;
+    $('#catFormTitle').textContent = 'إضافة'; $('#catDelete').hidden = true; $('#catCodeHint').hidden = kind !== 'dx';
+  };
+  $('#catNew').addEventListener('click', resetCat);
+  ['catFKind', 'catFSpec'].forEach((id) => $('#' + id).addEventListener('change', () => { resetCat(); B.run(null, loadCatalog); }));
+  $('#catFText').addEventListener('input', renderCatalog);
+  $('#catKind').addEventListener('change', () => { $('#catCodeHint').hidden = $('#catKind').value !== 'dx'; });
+  $('#catTable').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-edit-cat]'); if (!b) return;
+    const kind = $('#catFKind').value;
+    const r = catRows.find((x) => String(x[catKey(kind)]) === b.dataset.editCat); if (!r) return;
+    $('#catId').value = r[catKey(kind)]; $('#catKind').value = kind; $('#catKind').disabled = true;
+    $('#catSpec').value = r.Specialty; $('#catEn').value = r.NameEn; $('#catAr').value = r.NameAr || ''; $('#catCode').value = r.Code || '';
+    $('#catActive').checked = r.IsActive !== false; $('#catFormTitle').textContent = 'تعديل'; $('#catDelete').hidden = false;
+  });
+  $('#catForm').addEventListener('submit', (e) => {
+    e.preventDefault();
+    B.run(e.submitter, async () => {
+      const kind = $('#catKind').value;
+      const row = { Specialty: $('#catSpec').value, NameEn: $('#catEn').value.trim(), NameAr: $('#catAr').value.trim() || null,
+        Code: $('#catCode').value.trim() || null, IsActive: $('#catActive').checked };
+      if (!row.NameEn) throw new Error('اكتب الاسم بالإنجليزي');
+      if (kind !== 'dx') row.Type = kind;
+      const id = $('#catId').value;
+      if (id) await B.q(B.db.from(catTable(kind)).update(row).eq(catKey(kind), +id));
+      else await B.q(B.db.from(catTable(kind)).insert(row));
+      $('#catFKind').value = kind; resetCat(); await loadCatalog();
+    }, 'تم الحفظ');
+  });
+  $('#catDelete').addEventListener('click', async (e) => {
+    if (!(await B.confirm('حذف العنصر ده من القائمة؟', { danger: true, okText: 'حذف' }))) return;
+    const kind = $('#catKind').value;
+    B.run(e.target.closest('button'), async () => { await B.q(B.db.from(catTable(kind)).delete().eq(catKey(kind), +$('#catId').value)); resetCat(); await loadCatalog(); }, 'تم الحذف');
   });
 
   // ------------------------------------------------------------------
@@ -656,14 +839,66 @@
     ['#7A2E4A', '#2A0F1C', 'نبيتي'], ['#B26B00', '#2B1D0A', 'ذهبي'], ['#5B3FA0', '#1B1238', 'بنفسجي هادئ']
   ];
   let brandLogo = '', brandTheme = 'light', counterList = [];
+  // App icon: source image (data URL) → rendered PNGs uploaded on save
+  let icoSrc = null, icoDirty = false, icoUrls = null;
+  function drawIcon(size, scale, img) {
+    const c = document.createElement('canvas'); c.width = c.height = size;
+    const g = c.getContext('2d');
+    g.fillStyle = $('#icoBg').value; g.fillRect(0, 0, size, size);
+    if (img) {
+      const box = size * scale, r = Math.min(box / img.width, box / img.height);
+      const w = img.width * r, h = img.height * r;
+      g.drawImage(img, (size - w) / 2, (size - h) / 2, w, h);
+    }
+    return c;
+  }
+  const loadImg = (src) => new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = src; });
+  async function renderIcon() {
+    $('#icoName').textContent = ($('#bAppName').value.trim() || B.appName());
+    $('#icoZoomVal').textContent = $('#icoZoom').value + '%';
+    if (!icoSrc) {
+      $('#icoPreview').innerHTML = icoUrls && icoUrls.i192 ? `<img src="${icoUrls.i192}" alt="">` : '<img src="assets/icons/icon-192.png" alt="">';
+      return;
+    }
+    const img = await loadImg(icoSrc).catch(() => null);
+    $('#icoPreview').innerHTML = '';
+    $('#icoPreview').appendChild(drawIcon(192, $('#icoZoom').value / 100, img));
+  }
+  async function uploadIcons() {
+    if (!icoDirty) return null;
+    if (!icoSrc) return { appIcon192: '', appIcon512: '', appIconMaskable: '' };
+    const img = await loadImg(icoSrc);
+    const z = $('#icoZoom').value / 100, stamp = Date.now();
+    const blob = (cv) => new Promise((res) => cv.toBlob(res, 'image/png'));
+    const files = [['i192', drawIcon(192, z, img)], ['i512', drawIcon(512, z, img)], ['mask', drawIcon(512, Math.min(z, 0.62), img)], ['i180', drawIcon(180, z, img)]];
+    const out = {};
+    for (const [k, cv] of files) {
+      const path = `app-icon-${k}-${stamp}.png`;
+      const { error } = await B.db.storage.from('branding').upload(path, await blob(cv), { contentType: 'image/png', upsert: true });
+      if (error) throw new Error('رفع الأيقونة محتاج تشغيل ملف 007 في Supabase (' + error.message + ')');
+      out[k] = B.db.storage.from('branding').getPublicUrl(path).data.publicUrl;
+    }
+    return { appIcon192: out.i192, appIcon512: out.i512, appIconMaskable: out.mask, appIcon180: out.i180 };
+  }
+  $('#icoFile').addEventListener('change', async (e) => {
+    const f = e.target.files[0]; if (!f) return;
+    icoSrc = await new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = rej; r.readAsDataURL(f); });
+    icoDirty = true; renderIcon(); e.target.value = '';
+  });
+  $('#icoFromLogo').addEventListener('click', () => {
+    if (!brandLogo) { B.toast('ارفع شعار المركز الأول من قسم "الشعار والألوان"', 'warn'); return; }
+    icoSrc = brandLogo; icoDirty = true; renderIcon();
+  });
+  $('#icoReset').addEventListener('click', () => { icoSrc = null; icoUrls = null; icoDirty = true; renderIcon(); });
+  $('#icoBgWhite').addEventListener('click', () => { $('#icoBg').value = '#ffffff'; if (icoSrc) icoDirty = true; renderIcon(); });
+  ['icoBg', 'icoZoom'].forEach((id) => $('#' + id).addEventListener('input', () => { if (icoSrc) icoDirty = true; renderIcon(); }));
+  $('#bAppName').addEventListener('input', renderIcon);
   function renderCounterList() {
     $('#bCounterList').innerHTML = counterList.length ? counterList.map((n, i) => `<span class="chip" style="font-size:14px;padding:6px 12px">${esc(n)}
       <button type="button" class="btn-icon" data-del-counter="${i}" aria-label="حذف ${esc(n)}" style="width:22px;height:22px;min-height:0">${B.icon('x')}</button></span>`).join('')
       : '<span class="muted small">لا توجد شبابيك، أضف شباك واحد على الأقل.</span>';
   }
   function initBrand() {
-    $('#bDepts').innerHTML = C.departments.map((d, i) =>
-      `<div class="field"><label for="bDept${i}">اسم قسم: ${esc(B.DEFAULTS.deptLabels[d.id] || d.id)}</label><input class="input" id="bDept${i}" data-dept="${esc(d.id)}"></div>`).join('');
     $('#bPresets').innerHTML = PRESETS_COLORS.map(([p, sdb, n]) =>
       `<button type="button" class="chip" data-preset="${p}|${sdb}" title="${n}" style="padding:4px 10px;cursor:pointer;border:1px solid var(--line)">
         <span class="dot" style="background:${p};width:14px;height:14px"></span><span class="dot" style="background:${sdb};width:14px;height:14px"></span>${n}</button>`).join('');
@@ -672,7 +907,7 @@
   }
   function fillBrandForm(c) {
     const set = (id, v) => ($('#' + id).value = v ?? '');
-    set('bClinic', c.clinicName); set('bClinicEn', c.clinicNameEn); set('bSystem', c.systemName); set('bSystemEn', c.systemNameEn);
+    set('bClinic', c.clinicName); set('bClinicEn', c.clinicNameEn); set('bAppName', c.appName); set('bSystem', c.systemName); set('bSystemEn', c.systemNameEn);
     set('bPhone', c.phone); set('bAddress', c.address); set('bFooter', c.ticketFooter); set('bDev', c.developer);
     set('bPrimary', c.primaryColor); set('bPrimaryHex', c.primaryColor); set('bSidebar', c.sidebarColor); set('bSidebarHex', c.sidebarColor);
     set('bSlotStart', c.slotStart); set('bSlotEnd', c.slotEnd); set('bSlotStep', c.slotStep); set('bCurrency', c.currency);
@@ -681,10 +916,6 @@
     set('bTvRate', c.tvRate || 0.9); set('bTvPitch', c.tvPitch || 1); set('bTvChime', c.tvChime || 'airport');
     $('#bTvRateVal').textContent = c.tvRate || 0.9; $('#bTvPitchVal').textContent = c.tvPitch || 1;
     set('bDilDefault', (c.dilationMinutes || {}).default); set('bDilCyclo', (c.dilationMinutes || {}).cyclo);
-    B.$$('#bDepts input').forEach((i) => {
-      const d = C.departments.find((x) => x.id === i.dataset.dept);
-      i.value = (c.deptLabels && c.deptLabels[i.dataset.dept]) || (d ? d.label : '');
-    });
     brandTheme = c.theme || 'light';
     B.$$('#bTheme [data-theme-opt]').forEach((b) => b.classList.toggle('active', b.dataset.themeOpt === brandTheme));
     set('bTvRepeat', String(c.tvRepeat || 2)); set('bTvVoice', c.tvVoice === false ? '0' : '1'); set('bTvTicker', c.tvTicker);
@@ -695,16 +926,17 @@
     set('bTicketWidth', String(+c.ticketWidth === 58 ? 58 : 80)); set('bTicketNote', c.ticketNote);
     $('#bTicketLogo').checked = c.ticketShowLogo !== false;
     brandLogo = c.logo || '';
+    icoUrls = c.appIcon192 ? { i192: c.appIcon192 } : null; icoSrc = null; icoDirty = false;
+    $('#icoBg').value = c.appIconBg || c.sidebarColor || '#0B2239'; $('#icoZoom').value = c.appIconZoom || 70;
+    renderIcon();
     renderBrandPreview();
   }
   function collectBrand() {
     const v = (id) => $('#' + id).value.trim();
     if (!v('bClinic') || !v('bSystem')) throw new Error('اسم المركز واسم النظام مطلوبان');
     const hex = (x, d) => (/^#[0-9a-f]{6}$/i.test(x) ? x : d);
-    const deptLabels = {};
-    B.$$('#bDepts input').forEach((i) => { if (i.value.trim()) deptLabels[i.dataset.dept] = i.value.trim(); });
     return {
-      clinicName: v('bClinic'), clinicNameEn: v('bClinicEn'), systemName: v('bSystem'), systemNameEn: v('bSystemEn'),
+      clinicName: v('bClinic'), clinicNameEn: v('bClinicEn'), appName: v('bAppName'), systemName: v('bSystem'), systemNameEn: v('bSystemEn'),
       phone: v('bPhone'), address: v('bAddress'), ticketFooter: v('bFooter'), developer: v('bDev'), logo: brandLogo,
       primaryColor: hex(v('bPrimaryHex'), B.DEFAULTS.primaryColor), sidebarColor: hex(v('bSidebarHex'), B.DEFAULTS.sidebarColor),
       slotStart: v('bSlotStart') || '16:00', slotEnd: v('bSlotEnd') || '22:00', slotStep: Math.max(5, +v('bSlotStep') || 20),
@@ -713,7 +945,6 @@
       tvCounterText: v('bCounterText') || B.DEFAULTS.tvCounterText, tvClinicText: v('bClinicText') || B.DEFAULTS.tvClinicText,
       tvRate: +v('bTvRate') || 0.9, tvPitch: +v('bTvPitch') || 1, tvChime: v('bTvChime') || 'airport',
       dilationMinutes: { default: Math.max(1, +v('bDilDefault') || 15), cyclo: Math.max(1, +v('bDilCyclo') || 45) },
-      deptLabels,
       theme: brandTheme,
       tvRepeat: +v('bTvRepeat') || 2, tvVoice: v('bTvVoice') !== '0', tvTicker: v('bTvTicker'),
       printPaper: ['A4', 'A5'].includes(v('bPaper')) ? v('bPaper') : 'ask', printHeaderLine: v('bHeaderLine'), printFooter: v('bPrintFooter'),
@@ -839,7 +1070,10 @@
     e.preventDefault();
     B.run($('#bSave'), async () => {
       const data = collectBrand();
+      const icons = await uploadIcons();
+      if (icons) Object.assign(data, icons, { appIconBg: $('#icoBg').value, appIconZoom: +$('#icoZoom').value });
       const saved = await B.rpc('save_app_settings', { p_data: data });
+      icoDirty = false;
       localStorage.setItem('begol-settings', JSON.stringify(saved || data));
       B.applySettings(saved || data);
       B.$$('.sidebar .brand, .topbar').forEach((el) => {
@@ -855,7 +1089,7 @@
   B.$$('[data-reset]').forEach((b) => b.addEventListener('click', () => ({ srv: resetSrv, med: resetMed, user: resetUser, ins: resetIns })[b.dataset.reset]()));
   resetSrv(); resetUser();
   const initial = location.hash.slice(1);
-  const tabs = ['monitor', 'patients', 'rooms', 'services', 'meds', 'users', 'insurance', 'merge', 'reports', 'audit'].concat(me.IsSuperAdmin ? ['brand'] : []);
+  const tabs = ['monitor', 'patients', 'depts', 'catalog', 'rooms', 'services', 'meds', 'users', 'insurance', 'merge', 'reports', 'audit'].concat(me.IsSuperAdmin ? ['brand'] : []);
   if (me.IsSuperAdmin) { $('#tabBrand').hidden = false; initBrand(); }
   switchTab(tabs.includes(initial) ? initial : 'monitor');
   await Promise.all([loadStats, loadServices, loadMeds, loadUsers, loadIns].map((f) => B.run(null, f)));

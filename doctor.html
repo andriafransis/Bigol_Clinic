@@ -17,6 +17,7 @@
   <script src="js/config.js" defer></script>
   <script src="js/core.js" defer></script>
   <script src="js/lists.js" defer></script>
+  <script src="js/specialties.js" defer></script>
   <script src="js/pages/exam-chart.js" defer></script>
   <script src="js/pages/devices.js" defer></script>
   <script src="js/pages/doctor.js" defer></script>
@@ -61,7 +62,7 @@
           <button class="btn btn-sm btn-dark" type="button" id="btnCall" data-i="tv">نداء المريض</button>
           <button class="btn btn-sm" type="button" id="btnHistory" data-i="clock">السجل الطبي</button>
           <button class="btn btn-sm" type="button" id="btnFiles" data-i="paperclip">المرفقات <span class="count" id="cntFiles" hidden></span></button>
-          <button class="btn btn-sm" type="button" id="btnPrintGlasses" data-i="glasses">كارت النظارة</button>
+          <button class="btn btn-sm" type="button" id="btnPrintGlasses" data-eye-only data-i="glasses">كارت النظارة</button>
           <button class="btn btn-sm" type="button" id="btnPrintRx" data-i="pill">الروشتة</button>
           <button class="btn btn-sm" type="button" data-ref="scans" data-i="scan">طلب فحوصات</button>
           <button class="btn btn-sm" type="button" data-ref="labs" data-i="flask">طلب تحاليل</button>
@@ -76,8 +77,8 @@
 
       <div id="examForms" class="stack" hidden>
         <!-- Clinic -->
-        <div class="stack" data-dept="عيادة الكشف">
-          <div class="panel" style="border-color:#F1D9A6">
+        <div class="stack" data-form="clinic">
+          <div class="panel" data-eye-only style="border-color:#F1D9A6">
             <div class="panel-head" style="background:var(--amber-50);border-radius:18px 18px 0 0">
               <div class="panel-title"><span data-i="droplet"></span>توسيع الحدقة</div>
               <span id="dilationStatus"></span>
@@ -153,9 +154,9 @@
         </div>
 
         <!-- Scans -->
-        <div class="panel" data-dept="وحدة الفحوصات" hidden>
-          <div class="panel-head"><div class="panel-title"><span data-i="scan"></span>تقرير الفحص</div><div class="row" style="gap:6px"><select class="select" data-rtpl="وحدة الفحوصات" aria-label="قوالب التقارير" style="width:auto;min-height:34px;padding-block:2px"></select>
-            <button class="btn btn-sm btn-ghost" type="button" data-rtpl-save="وحدة الفحوصات" data-i="save">حفظ كقالب</button>
+        <div class="panel" data-form="scans" hidden>
+          <div class="panel-head"><div class="panel-title"><span data-i="scan"></span>تقرير الفحص</div><div class="row" style="gap:6px"><select class="select" data-rtpl="وحدة الفحوصات" data-rtpl-form="scans" aria-label="قوالب التقارير" style="width:auto;min-height:34px;padding-block:2px"></select>
+            <button class="btn btn-sm btn-ghost" type="button" data-rtpl-save="وحدة الفحوصات" data-rtpl-form="scans" data-i="save">حفظ كقالب</button>
             <button class="btn btn-sm" type="button" id="btnPrintScan" data-i="printer">طباعة التقرير</button></div></div>
           <div class="panel-body stack">
             <div class="grid g-3">
@@ -168,9 +169,9 @@
         </div>
 
         <!-- Laser -->
-        <div class="panel" data-dept="وحدة الليزر" hidden>
-          <div class="panel-head"><div class="panel-title"><span data-i="zap"></span>جلسة الليزر</div><div class="row" style="gap:6px"><select class="select" data-rtpl="وحدة الليزر" aria-label="قوالب التقارير" style="width:auto;min-height:34px;padding-block:2px"></select>
-            <button class="btn btn-sm btn-ghost" type="button" data-rtpl-save="وحدة الليزر" data-i="save">حفظ كقالب</button>
+        <div class="panel" data-form="laser" hidden>
+          <div class="panel-head"><div class="panel-title"><span data-i="zap"></span>جلسة الليزر</div><div class="row" style="gap:6px"><select class="select" data-rtpl="وحدة الليزر" data-rtpl-form="laser" aria-label="قوالب التقارير" style="width:auto;min-height:34px;padding-block:2px"></select>
+            <button class="btn btn-sm btn-ghost" type="button" data-rtpl-save="وحدة الليزر" data-rtpl-form="laser" data-i="save">حفظ كقالب</button>
             <button class="btn btn-sm" type="button" id="btnPrintLaser" data-i="printer">طباعة التقرير</button></div></div>
           <div class="panel-body stack">
             <div class="grid g-3">
@@ -182,18 +183,18 @@
               <div class="field"><label for="laserEnergy">الطاقة (mJ / mW)</label><input class="input ltr" id="laserEnergy" inputmode="decimal"></div>
               <div class="field"><label for="laserSpot">حجم البقعة (µm)</label><input class="input ltr" id="laserSpot" inputmode="decimal"></div>
               <div class="field"><label for="laserShots">عدد الطلقات</label><input class="input ltr" id="laserShots" inputmode="numeric"></div>
-              <div class="field"><label for="laserIop">الضغط بعد الجلسة</label><input class="input ltr" id="laserIop" inputmode="decimal"></div>
+              <div class="field" data-eye-only><label for="laserIop">الضغط بعد الجلسة</label><input class="input ltr" id="laserIop" inputmode="decimal"></div>
             </div>
             <div class="field"><label for="laserNotes">تقرير الجلسة والتوصيات</label><textarea class="textarea" id="laserNotes" rows="6"></textarea></div>
           </div>
         </div>
 
         <!-- Surgery -->
-        <div class="panel" data-dept="وحدة العمليات" hidden>
+        <div class="panel" data-form="surgery" hidden>
           <div class="panel-head">
             <div class="panel-title"><span data-i="scalpel"></span>غرفة العمليات</div>
-            <div class="row"><select class="select" data-rtpl="وحدة العمليات" aria-label="قوالب التقارير" style="width:auto;min-height:34px;padding-block:2px"></select>
-            <button class="btn btn-sm btn-ghost" type="button" data-rtpl-save="وحدة العمليات" data-i="save">حفظ كقالب</button><span class="chip chip-ink num" id="surgTimer" style="font-size:16px;padding:4px 14px">00:00:00</span>
+            <div class="row"><select class="select" data-rtpl="وحدة العمليات" data-rtpl-form="surgery" aria-label="قوالب التقارير" style="width:auto;min-height:34px;padding-block:2px"></select>
+            <button class="btn btn-sm btn-ghost" type="button" data-rtpl-save="وحدة العمليات" data-rtpl-form="surgery" data-i="save">حفظ كقالب</button><span class="chip chip-ink num" id="surgTimer" style="font-size:16px;padding:4px 14px">00:00:00</span>
               <button class="btn btn-sm btn-primary" type="button" id="btnSurgTimer" data-i="play">بدء العملية</button>
               <button class="btn btn-sm" type="button" id="btnPrintSurg" data-i="printer">طباعة التقرير</button></div>
           </div>
@@ -204,7 +205,7 @@
               <div class="field span-2"><label for="surgAnes">التخدير</label><select class="select" id="surgAnes"><option>موضعي قطرات (Topical)</option><option>موضعي حقن (Peribulbar Block)</option><option>تخدير كلي (General Anesthesia)</option></select></div>
               <div class="field span-3"><label for="surgRef">الطبيب المحوِّل (يظهر في رأس التقرير)</label><input class="input" id="surgRef" list="docsList" placeholder="بيتملى لوحده من آخر تحويل للمريض"></div>
             </div>
-            <div class="grid g-3 keep">
+            <div class="grid g-3 keep" data-eye-only>
               <div class="field"><label for="iolModel">موديل العدسة</label><input class="input ltr" id="iolModel" placeholder="AcrySof IQ"></div>
               <div class="field"><label for="iolPower">قوة العدسة (D)</label><input class="input ltr" id="iolPower" inputmode="decimal" placeholder="+21.5"></div>
               <div class="field"><label for="iolSerial">الرقم المسلسل</label><input class="input ltr" id="iolSerial"></div>

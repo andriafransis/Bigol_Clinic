@@ -16,6 +16,7 @@
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js" defer></script>
   <script src="js/config.js" defer></script>
   <script src="js/core.js" defer></script>
+  <script src="js/specialties.js" defer></script>
   <script src="js/pages/admin.js" defer></script>
 </head>
 <body>
@@ -53,12 +54,77 @@
         <button data-tab="meds"><span data-i="pill"></span><b>الأدوية</b><small>قائمة الروشتة</small></button>
         <button data-tab="users"><span data-i="key"></span><b>المستخدمون</b><small>الحسابات والصلاحيات</small></button>
         <button data-tab="insurance"><span data-i="building"></span><b>التأمين</b><small>الشركات ونسب التحمل</small></button>
+        <button data-tab="depts"><span data-i="stethoscope"></span><b>الأقسام والتخصصات</b><small>عيون، باطنة، جلدية، نسا…</small></button>
+        <button data-tab="catalog"><span data-i="list"></span><b>التشخيصات والطلبات</b><small>أكواد ICD-10، فحوصات، تحاليل</small></button>
         <button data-tab="rooms"><span data-i="monitor"></span><b>العيادات والأجهزة</b><small>عيادة 1، 2، وربط الأجهزة</small></button>
         <button data-tab="merge"><span data-i="merge"></span><b>دمج الملفات</b><small>الملفات المتكررة</small></button>
         <button data-tab="brand" id="tabBrand" hidden><span data-i="image"></span><b>هوية المركز</b><small>الاسم والألوان والطباعة والنداء</small></button>
       </div>
     </div>
   </nav>
+
+  <!-- Departments & specialties -->
+  <section data-pane="depts" class="stack" hidden>
+    <div class="lic-card" id="licCard" hidden></div>
+    <div class="callout info">كل قسم بيظهر في الاستقبال والكول سنتر وشاشة الطبيب. <b>نوع الشغل</b> بيحدد الفورم اللي الدكتور بيكتب فيه، و<b>التخصص</b> بيحدد أقسام ملف الكشف (عيون، باطنة، نسا…).</div>
+    <div class="panel">
+      <div class="panel-head"><div class="panel-title"><span data-i="plus"></span>إضافة سريعة لعيادة تخصص</div></div>
+      <div class="panel-body"><div class="row" id="deptQuick" style="gap:8px"></div></div>
+    </div>
+    <div class="split">
+      <form class="panel sticky-side" id="deptForm" autocomplete="off">
+        <div class="panel-head"><div class="panel-title" id="deptFormTitle">قسم جديد</div><button type="button" class="btn btn-ghost btn-sm" id="deptNew" data-i="plus">جديد</button></div>
+        <div class="panel-body stack">
+          <input type="hidden" id="deptId">
+          <div class="field"><label for="deptLabel">اسم القسم<span class="req">*</span></label><input class="input" id="deptLabel" placeholder="عيادة الباطنة"></div>
+          <div class="field"><label for="deptForm2">نوع الشغل</label><select class="select" id="deptForm2">
+            <option value="clinic">كشف (ملف كشف + روشتة)</option><option value="scans">فحوصات / أشعة / تحاليل (تقرير)</option>
+            <option value="laser">جلسات وإجراءات (ليزر، مناظير، حقن…)</option><option value="surgery">عمليات جراحية</option></select></div>
+          <div class="field"><label for="deptSpec">التخصص</label><select class="select" id="deptSpec"></select></div>
+          <label class="check"><input type="checkbox" id="deptHidden">إيقاف القسم (يفضل في السجل، ومايستقبلش مرضى جداد)</label>
+        </div>
+        <div class="panel-foot"><button type="button" class="btn btn-danger" id="deptDelete" hidden data-i="trash">حذف</button><button class="btn btn-primary" type="submit" data-i="save">حفظ</button></div>
+      </form>
+      <div class="panel">
+        <div class="panel-head"><div class="panel-title"><span data-i="stethoscope"></span>الأقسام <span class="count" id="deptCount">0</span></div>
+          <span class="small muted">الترتيب هنا هو ترتيب الأقسام في كل الشاشات</span></div>
+        <div class="panel-body flush"><div class="table-wrap"><table class="table cards" id="deptTable"><thead><tr><th>القسم</th><th>نوع الشغل</th><th>التخصص</th><th>الحالة</th><th></th></tr></thead><tbody></tbody></table></div></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Diagnosis & orders catalogs -->
+  <section data-pane="catalog" class="stack" hidden>
+    <div class="callout warn" id="catMissing" hidden>جداول التشخيص والطلبات محتاجة ملف <b>007_license_access_catalogs.sql</b> يتشغل في Supabase.</div>
+    <div class="split">
+      <form class="panel sticky-side" id="catForm" autocomplete="off">
+        <div class="panel-head"><div class="panel-title" id="catFormTitle">إضافة</div><button type="button" class="btn btn-ghost btn-sm" id="catNew" data-i="plus">جديد</button></div>
+        <div class="panel-body stack">
+          <input type="hidden" id="catId">
+          <div class="grid g-2">
+            <div class="field"><label for="catKind">النوع</label><select class="select" id="catKind">
+              <option value="dx">تشخيص</option><option value="scans">فحص / أشعة</option><option value="labs">تحليل</option><option value="surgery">عملية</option><option value="procedure">إجراء / جلسة</option></select></div>
+            <div class="field"><label for="catSpec">التخصص</label><select class="select" id="catSpec"></select></div>
+          </div>
+          <div class="field"><label for="catEn">الاسم بالإنجليزي<span class="req">*</span></label><input class="input ltr" id="catEn" placeholder="Type 2 diabetes"></div>
+          <div class="field"><label for="catAr">الاسم بالعربي</label><input class="input" id="catAr" placeholder="سكر النوع الثاني"></div>
+          <div class="field"><label for="catCode">الكود</label><input class="input ltr" id="catCode" placeholder="E11.9"><div class="small muted" id="catCodeHint">كود ICD-10 للتشخيص (اختياري)</div></div>
+          <label class="check"><input type="checkbox" id="catActive" checked>مفعّل</label>
+        </div>
+        <div class="panel-foot"><button type="button" class="btn btn-danger" id="catDelete" hidden data-i="trash">حذف</button><button class="btn btn-primary" type="submit" data-i="save">حفظ</button></div>
+      </form>
+      <div class="panel">
+        <div class="panel-head"><div class="panel-title"><span data-i="list"></span>القوائم <span class="count" id="catCount">0</span></div>
+          <div class="row" style="gap:6px">
+            <select class="select" id="catFKind" style="width:auto"><option value="dx">التشخيصات</option><option value="scans">الفحوصات والأشعة</option><option value="labs">التحاليل</option><option value="surgery">العمليات</option><option value="procedure">الإجراءات والجلسات</option></select>
+            <select class="select" id="catFSpec" style="width:auto"></select>
+            <input class="input" id="catFText" placeholder="بحث" style="width:160px">
+          </div></div>
+        <div class="panel-body flush"><div class="table-wrap"><table class="table cards" id="catTable"><thead><tr><th>الكود</th><th>الاسم</th><th>التخصص</th><th></th></tr></thead><tbody></tbody></table></div></div>
+        <div class="panel-body small muted">الدكتور بيشوف القوايم دي في ملف الكشف (التشخيص) وفي طلبات الفحوصات والتحاليل والعمليات، حسب تخصص القسم. التخصص "كل التخصصات" بيظهر في الكل.</div>
+      </div>
+    </div>
+  </section>
 
   <!-- Rooms & devices -->
   <section data-pane="rooms" class="stack" hidden>
@@ -248,7 +314,10 @@
             <label class="check"><input type="checkbox" value="kiosk">ماكينة الأرقام</label>
             <label class="check"><input type="checkbox" value="admin">الإدارة</label>
           </div></div>
-        <div class="field"><span class="label">العيادات اللي يشتغل فيها <small class="muted">(لو مش محدد = كل العيادات)</small></span>
+        <div class="field"><span class="label">الأقسام اللي يشتغل فيها <small class="muted">(لو مش محدد = كل الأقسام)</small></span>
+          <div class="row" style="gap:6px" id="deptsBox"></div>
+          <div class="small muted">الدكتور والاستقبال والكول سنتر بيشوفوا مرضى وحجوزات الأقسام دي بس.</div></div>
+        <div class="field"><span class="label">الغرف اللي يشتغل فيها <small class="muted">(لو مش محدد = كل الغرف)</small></span>
           <div class="row" style="gap:6px" id="roomsBox"><span class="small muted">أضف العيادات من "العيادات والأجهزة"</span></div></div>
         <label class="check"><input type="checkbox" id="uActive" checked>الحساب مفعّل</label>
       </div>
@@ -351,6 +420,8 @@
         <div class="panel-body grid g-2">
           <div class="field"><label for="bClinic">اسم المركز<span class="req">*</span></label><input class="input" id="bClinic" required></div>
           <div class="field"><label for="bClinicEn">الاسم بالإنجليزي</label><input class="input ltr" id="bClinicEn"></div>
+          <div class="field"><label for="bAppName">اسم الأيقونة على الموبايل</label><input class="input" id="bAppName" maxlength="20" placeholder="مثال: حبشي للعيون">
+            <div class="small muted">قصير (لحد 12 حرف أحسن). لو سبته فاضي هياخد أول كلمات من اسم المركز. الموبايلات اللي متثبت عليها البرنامج قبل كده محتاجة تشيله وتثبته تاني عشان الاسم الجديد يظهر.</div></div>
           <div class="field"><label for="bSystem">اسم النظام<span class="req">*</span></label><input class="input" id="bSystem" required></div>
           <div class="field"><label for="bSystemEn">اسم النظام بالإنجليزي</label><input class="input ltr" id="bSystemEn"></div>
           <div class="field"><label for="bPhone">التليفون (يظهر في المطبوعات والتذكرة)</label><input class="input ltr" id="bPhone"></div>
@@ -380,9 +451,36 @@
       </div>
 
       <div class="panel">
+        <div class="panel-head"><div class="panel-title"><span data-i="image"></span>أيقونة البرنامج على الموبايل والكمبيوتر</div></div>
+        <div class="panel-body">
+          <div class="icon-maker">
+            <div class="icon-phone" aria-hidden="true">
+              <div class="icon-tile" id="icoPreview"></div>
+              <div class="icon-name" id="icoName"></div>
+            </div>
+            <div class="stack" style="gap:10px;flex:1;min-width:240px">
+              <div class="row" style="gap:8px">
+                <label class="btn" for="icoFile" data-i="upload">رفع صورة للأيقونة</label>
+                <input type="file" id="icoFile" accept="image/png,image/jpeg,image/webp,image/svg+xml" class="sr-only">
+                <button type="button" class="btn btn-ghost" id="icoFromLogo" data-i="image">استخدام الشعار</button>
+                <button type="button" class="btn btn-ghost" id="icoReset" data-i="x">الأيقونة الافتراضية</button>
+              </div>
+              <div class="grid g-2">
+                <div class="field"><label for="icoBg">لون خلفية الأيقونة</label>
+                  <div class="row" style="flex-wrap:nowrap"><input type="color" id="icoBg" value="#0B2239" style="width:52px;height:42px;border:0;background:none;padding:0">
+                  <button type="button" class="btn btn-sm btn-ghost" id="icoBgWhite">أبيض</button></div></div>
+                <div class="field"><label for="icoZoom">حجم الصورة جوه الأيقونة: <b id="icoZoomVal">70%</b></label><input type="range" id="icoZoom" min="40" max="100" value="70"></div>
+              </div>
+              <div class="small muted">أحسن صورة: مربعة، 512×512 أو أكبر. الأيقونة بتترفع وتتحفظ لما تدوس "حفظ هوية المركز". الأجهزة اللي متثبت عليها البرنامج قبل كده محتاجة تشيله وتثبته تاني.</div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="panel">
         <div class="panel-head"><div class="panel-title"><span data-i="calendar"></span>الأقسام والمواعيد</div></div>
         <div class="panel-body stack">
-          <div class="grid g-4" id="bDepts"></div>
+          <div class="small muted">أسامي الأقسام وإضافة تخصصات جديدة من تبويب <b>الأقسام والتخصصات</b>.</div>
           <div class="grid g-4">
             <div class="field"><label for="bSlotStart">بداية المواعيد</label><input class="input" type="time" id="bSlotStart"></div>
             <div class="field"><label for="bSlotEnd">نهاية المواعيد</label><input class="input" type="time" id="bSlotEnd"></div>

@@ -936,3 +936,33 @@ details.adv summary { cursor: pointer; font-weight: 700; color: var(--heading); 
 .paper { display: block; border: 2px solid var(--iris); border-radius: 4px; background: var(--iris-50); margin-bottom: 6px; }
 .paper.a4 { width: 42px; height: 59px; }
 .paper.a5 { width: 42px; height: 30px; margin-top: 29px; }
+/* chart: vitals / fields / single column */
+.vitals-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px 12px; }
+.vitals-grid .wide { grid-column: span 2; }
+.vital-in { display: flex; align-items: center; gap: 6px; }
+.vital-in .input { flex: 1; min-width: 0; }
+.vital-in span { font-size: 12px; color: var(--muted); white-space: nowrap; direction: ltr; }
+.vital-in .input[readonly] { background: var(--iris-50); color: var(--iris-600); font-weight: 700; }
+[data-bmi-note] { color: var(--iris-600); font-weight: 600; }
+.eye-cols.one { grid-template-columns: 1fr; }
+.eye-col.one { border-top: 3px solid var(--iris); }
+.sum-spec { margin-inline-start: auto; font-size: 11.5px; font-weight: 600; color: var(--iris-600); background: var(--iris-50); border-radius: 999px; padding: 2px 9px; }
+@container (max-width: 640px) { .vitals-grid .wide { grid-column: auto; } }
+/* licence card */
+.lic-card { display: grid; grid-template-columns: 1.4fr repeat(4, 1fr); gap: 0; background: var(--ink); color: #fff; border-radius: var(--r-lg); overflow: hidden; }
+.lic-card > div { padding: 14px 16px; border-inline-start: 1px solid var(--ink-3); }
+.lic-card > div:first-child { border-inline-start: 0; }
+.lic-main { display: flex; align-items: center; gap: 12px; }
+.lic-icon { width: 40px; height: 40px; border-radius: 12px; display: grid; place-items: center; background: rgba(95, 208, 214, .16); color: #5FD0D6; flex: none; }
+.lic-icon svg { width: 20px; height: 20px; }
+.lic-card .muted, .lic-card small { color: #8FA6BA; display: block; font-size: 12px; }
+.lic-card b { font-size: 15px; }
+.lic-stat.warn b { color: #F5C46B; }
+.lic-card .lic-note { grid-column: 1 / -1; border-inline-start: 0; border-top: 1px solid var(--ink-3); padding-block: 8px; }
+@media (max-width: 900px) { .lic-card { grid-template-columns: 1fr 1fr; } .lic-card > div { border-inline-start: 0; border-top: 1px solid var(--ink-3); } }
+/* app icon maker */
+.icon-maker { display: flex; gap: 22px; align-items: center; flex-wrap: wrap; }
+.icon-phone { width: 150px; height: 150px; border-radius: 28px; background: linear-gradient(160deg, #3B5A7A, #16283A); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; flex: none; }
+.icon-tile { width: 72px; height: 72px; border-radius: 18px; overflow: hidden; box-shadow: 0 6px 16px rgba(0, 0, 0, .35); background: #fff; }
+.icon-tile img, .icon-tile canvas { width: 100%; height: 100%; display: block; object-fit: cover; }
+.icon-name { color: #fff; font-size: 12px; max-width: 130px; text-align: center; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

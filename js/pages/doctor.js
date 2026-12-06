@@ -33,7 +33,8 @@
   // ------------------------------------------------------------------
   // Department tabs
   // ------------------------------------------------------------------
-  $('#deptTabs').innerHTML = C.departments.map((d) =>
+  if (!B.activeDepts().some((d) => d.id === state.dept)) state.dept = (B.activeDepts()[0] || {}).id;
+  $('#deptTabs').innerHTML = B.activeDepts().map((d) =>
     `<button type="button" data-dept="${esc(d.id)}" class="${d.id === state.dept ? 'active' : ''}">${B.icon(d.icon)}${esc(d.label)} <span class="count" data-dept-count="${esc(d.id)}">0</span></button>`).join('');
   $('#deptTabs').addEventListener('click', (e) => {
     const b = e.target.closest('[data-dept]');
@@ -178,7 +179,7 @@
         <div class="pb-meta">
           ${p.Age ? `<span class="chip">${esc(p.Age)} سنة • ${esc(p.Gender || '')}</span>` : ''}
           ${q ? `<span class="chip chip-iris">${esc(q.ServiceType || q.Department)}</span>` : '<span class="chip">فتح مباشر بدون تذكرة</span>'}
-          ${q && q.Department !== 'عيادة الكشف' && q.EyeSide ? B.eyeChip(q.EyeSide) : ''}
+          ${q && B.deptForm(q.Department) !== 'clinic' && q.EyeSide && q.EyeSide !== 'لا ينطبق' ? (B.isEyeDept(q.Department) ? B.eyeChip(q.EyeSide) : `<span class="chip">${esc(q.EyeSide)}</span>`) : ''}
           ${q ? B.statusChip(q.Status) : ''}
           ${p.Notes ? `<span class="chip chip-red" title="${esc(p.Notes)}">${B.icon('alert')}ملاحظات</span>` : ''}
         </div>
@@ -199,10 +200,29 @@
     else s.innerHTML = '<span class="chip">لم يُطلب توسيع</span>';
   }
 
+  const ANES = {
+    eye: ['موضعي قطرات (Topical)', 'موضعي حقن (Peribulbar Block)', 'تخدير كلي (General Anesthesia)'],
+    other: ['تخدير موضعي (Local)', 'موضعي مع تهدئة (Local + Sedation)', 'تخدير نصفي (Spinal)', 'تخدير فوق الجافية (Epidural)', 'تخدير كلي (General Anesthesia)', 'بدون تخدير']
+  };
   function showDeptForm() {
     const dept = currentDept();
-    B.$$('#examForms [data-dept]').forEach((el) => (el.hidden = el.dataset.dept !== dept));
-    $('#btnSave').innerHTML = B.icon('check') + (dept === 'وحدة العمليات' ? 'إنهاء العملية وحفظ التقرير' : 'حفظ الكشف وإنهاء الزيارة');
+    const form = B.deptForm(dept), eye = B.isEyeDept(dept);
+    B.$$('#examForms [data-form]').forEach((el) => (el.hidden = el.dataset.form !== form));
+    B.$$('[data-eye-only], #refPanel').forEach((el) => (el.hidden = !eye));
+    ['scanEye', 'laserEye', 'surgEye', 'refEye'].forEach((id) => B.fillSides($('#' + id), dept, true));
+    const mode = eye ? 'eye' : 'other';
+    ['surgAnes', 'refAnes'].forEach((id) => { const a = $('#' + id); if (a && a.dataset.mode !== mode) { a.dataset.mode = mode; a.innerHTML = ANES[mode].map((x) => `<option>${x}</option>`).join(''); } });
+    const med = $('#medEye'), medMode = eye ? 'eye' : 'other';
+    if (med.dataset.mode !== medMode) {
+      med.dataset.mode = medMode;
+      med.innerHTML = B.medSites(dept).map((m) => `<option>${m}</option>`).join('');
+      const lab = document.querySelector('label[for="medEye"]'); if (lab) lab.textContent = eye ? 'العين' : 'طريقة الاستخدام';
+    }
+    // report templates follow the department
+    B.$$('[data-rtpl-form]').forEach((el) => { if (el.dataset.rtplForm === form) { if (el.hasAttribute('data-rtpl')) el.dataset.rtpl = dept; else el.dataset.rtplSave = dept; } });
+    if (window.BegolChart && form === 'clinic') window.BegolChart.setProfile(B.dept(dept).specialty || 'eye');
+    try { renderTplOptions(); } catch (e) { /* templates not loaded yet */ }
+    $('#btnSave').innerHTML = B.icon('check') + (form === 'surgery' ? 'إنهاء العملية وحفظ التقرير' : 'حفظ الكشف وإنهاء الزيارة');
   }
   function currentDept() {
     if (state.editVisit && state.editVisit.Department) return state.editVisit.Department;
@@ -231,13 +251,14 @@
     const svc = await B.q(B.db.from('ClinicServices').select('Category,ServiceName').eq('IsActive', true).order('ServiceName'));
     const L = window.BEGOL_LISTS || {};
     const fill = (id, cat, extra) => {
-      const own = svc.filter((x) => x.Category === cat).map((x) => x.ServiceName);
+      const own = svc.filter((x) => cat.includes(x.Category)).map((x) => x.ServiceName);
       const all = [...new Set([...own, ...(extra || [])])];
       $('#' + id).innerHTML = all.map((v) => `<option value="${esc(v)}">`).join('');
     };
-    fill('svcScans', 'وحدة الفحوصات', L.scansList);
-    fill('svcLaser', 'وحدة الليزر', L.lasersList);
-    fill('svcSurg', 'وحدة العمليات', L.surgeriesList);
+    const byForm = (f) => B.activeDepts().filter((d) => d.form === f).map((d) => d.id);
+    fill('svcScans', byForm('scans'), L.scansList);
+    fill('svcLaser', byForm('laser'), L.lasersList);
+    fill('svcSurg', byForm('surgery'), L.surgeriesList);
   }
 
   // Bring the ticket's service and eye into the procedure form
@@ -251,11 +272,11 @@
   // Referring doctor: the doctor who ordered this scan / laser / surgery (last 60 days),
   // otherwise the last clinic doctor who examined the patient.
   async function prefillReferrer(q) {
-    if (!q || q.Department === 'عيادة الكشف') return;
-    const id = { 'وحدة الفحوصات': 'scanRef', 'وحدة الليزر': 'laserRef', 'وحدة العمليات': 'surgRef' }[q.Department];
+    if (!q || B.deptForm(q.Department) === 'clinic') return;
+    const id = { scans: 'scanRef', laser: 'laserRef', surgery: 'surgRef' }[B.deptForm(q.Department)];
     if (!id || $('#' + id).value.trim()) return;
     const since = new Date(Date.now() - 60 * 864e5).toISOString();
-    const types = q.Department === 'وحدة العمليات' ? ['surgery'] : ['scans', 'surgery'];
+    const types = B.deptForm(q.Department) === 'surgery' ? ['surgery'] : ['scans', 'labs', 'surgery'];
     let name = '';
     try {
       const orders = await B.q(B.db.from('MedicalOrders').select('CreatedBy,TitleEn,TitleAr,CreatedAt')
@@ -265,7 +286,7 @@
       name = (match || orders[0] || {}).CreatedBy || '';
       if (!name) {
         const v = await B.q(B.db.from('Visits').select('DoctorName,CreatedBy').eq('PatientID', q.PatientID)
-          .eq('Department', 'عيادة الكشف').order('CreatedAt', { ascending: false }).limit(1));
+          .in('Department', B.allDepts().filter((d) => d.form === 'clinic').map((d) => d.id)).order('CreatedAt', { ascending: false }).limit(1));
         name = v[0] ? (v[0].DoctorName || v[0].CreatedBy || '') : '';
       }
     } catch (e) { /* leave empty */ }
@@ -275,9 +296,10 @@
   function prefillFromTicket(q) {
     if (!q) return;
     prefillReferrer(q);
-    if (q.Department === 'وحدة الفحوصات') { $('#scanType').value = q.ServiceType || ''; pickEye('scanEye', q.EyeSide); }
-    if (q.Department === 'وحدة الليزر') { $('#laserType').value = q.ServiceType || ''; pickEye('laserEye', q.EyeSide); }
-    if (q.Department === 'وحدة العمليات') { $('#surgProc').value = q.ServiceType || ''; pickEye('surgEye', q.EyeSide); }
+    const qf = B.deptForm(q.Department);
+    if (qf === 'scans') { $('#scanType').value = q.ServiceType || ''; pickEye('scanEye', q.EyeSide); }
+    if (qf === 'laser') { $('#laserType').value = q.ServiceType || ''; pickEye('laserEye', q.EyeSide); }
+    if (qf === 'surgery') { $('#surgProc').value = q.ServiceType || ''; pickEye('surgEye', q.EyeSide); }
   }
 
   let medCatalog = [];
@@ -374,15 +396,16 @@
     const dept = currentDept();
     const p = state.sel.patient, q = state.sel.queue;
     const payload = { PatientID: p.PatientID, QueueID: q ? q.QueueID : null, Department: dept };
-    if (dept === 'عيادة الكشف') {
+    const form = B.deptForm(dept);
+    if (form === 'clinic') {
       const chart = window.BegolChart && !window.BegolChart.isEmpty() ? window.BegolChart.get() : null;
       Object.assign(payload, { Complaint: $('#txtComplaint').value.trim(), Findings: $('#txtFindings').value.trim(), Diagnosis: $('#txtDiagnosis').value.trim(), Refraction: refraction(), Prescription: state.meds,
         ProcedureData: chart ? { exam: chart } : null });
       if (!payload.Diagnosis && !payload.Findings && !payload.Complaint && !state.meds.length && !payload.Refraction) throw new Error('املى الشكوى أو الفحص أو التشخيص أو أضف روشتة قبل الحفظ.');
-    } else if (dept === 'وحدة الفحوصات') {
+    } else if (form === 'scans') {
       if (!$('#scanReport').value.trim()) throw new Error('اكتب نتائج الفحص أولاً.');
       Object.assign(payload, { ProcedureName: $('#scanType').value.trim(), ProcedureEye: $('#scanEye').value, Findings: $('#scanReport').value.trim(), Diagnosis: 'تقرير فحص: ' + $('#scanType').value.trim(), ProcedureData: withRef(null, 'scanRef') });
-    } else if (dept === 'وحدة الليزر') {
+    } else if (form === 'laser') {
       Object.assign(payload, { ProcedureName: $('#laserType').value.trim(), ProcedureEye: $('#laserEye').value, Findings: $('#laserNotes').value.trim(), Diagnosis: 'جلسة ليزر: ' + $('#laserType').value.trim(), ProcedureData: withRef(laserData(), 'laserRef') });
     } else {
       if (!$('#surgProc').value.trim()) throw new Error('اكتب اسم العملية.');
@@ -442,7 +465,7 @@
   const chartNow = () => (window.BegolChart ? window.BegolChart.get() : null);
   const dxHtml = () => {
     const c = chartNow();
-    if (c && c.dx && c.dx.length) return c.dx.map((d) => `<div>${B.eyeTag(d.eye)}<b class="ltr">${esc(d.name)}</b>${d.status === 'provisional' ? ' <span class="muted">(مبدئي)</span>' : ''}</div>`).join('');
+    if (c && c.dx && c.dx.length) return c.dx.map((d) => `<div>${B.eyeTag(d.eye)}<b class="ltr">${esc(d.name)}</b>${d.code ? ` <span class="muted ltr">[${esc(d.code)}]</span>` : ''}${d.status === 'provisional' ? ' <span class="muted">(مبدئي)</span>' : ''}</div>`).join('');
     const t = $('#txtDiagnosis').value.trim();
     return t ? B.lines(t) : '';
   };
@@ -480,7 +503,7 @@
   function reportHead(procLabel, proc, eye, referrer) {
     return metaBlock([
       [procLabel, `<span class="ltr">${esc(proc || '—')}</span>`, true],
-      ['العين', eye ? B.eyeText(eye) : '—'],
+      [B.isEyeDept(currentDept()) ? 'العين' : 'الجهة', eye && eye !== 'لا ينطبق' ? B.eyeText(eye) : '—'],
       ['الطبيب المحوِّل', referrer ? esc(B.drName(referrer)) : '—']
     ]);
   }
@@ -507,6 +530,30 @@
     surgery: { title: 'قرار عملية جراحية', titleEn: 'SURGICAL ORDER', label: 'العملية المقررة', list: 'surgeriesList', eye: true, anes: true }
   };
   B.$$('[data-ref]').forEach((b) => b.addEventListener('click', () => openRef(b.dataset.ref)));
+  // Orders catalog from the database (per specialty); falls back to the built-in lists
+  let orderCat = [];
+  (async function loadCatalogs() {
+    try {
+      const [dx, oc] = await Promise.all([
+        B.q(B.db.from('DiagnosisCatalog').select('Specialty,Code,NameEn,NameAr').eq('IsActive', true).order('SortOrder').order('NameEn').limit(5000)),
+        B.q(B.db.from('OrderCatalog').select('Specialty,Type,NameEn,NameAr').eq('IsActive', true).order('SortOrder').order('NameEn').limit(5000))
+      ]);
+      const map = {};
+      dx.forEach((r) => { (map[r.Specialty] = map[r.Specialty] || []).push({ n: r.NameEn, code: r.Code, ar: r.NameAr }); });
+      if (window.BegolChart && window.BegolChart.setCatalog) window.BegolChart.setCatalog(map);
+      orderCat = oc;
+    } catch (e) { /* 007 not applied: built-in lists */ }
+  })();
+  function orderList(type) {
+    const spec = B.dept(currentDept()).specialty || 'eye';
+    const want = type === 'surgery' ? ['surgery', 'procedure'] : [type];
+    const rows = orderCat.filter((r) => want.includes(r.Type) && (r.Specialty === spec || r.Specialty === 'all'));
+    if (!rows.length) return null;
+    let dl = document.getElementById('ocList');
+    if (!dl) { dl = document.createElement('datalist'); dl.id = 'ocList'; document.body.appendChild(dl); }
+    dl.innerHTML = rows.map((r) => `<option value="${esc(r.NameEn + (r.NameAr ? ' | ' + r.NameAr : ''))}">`).join('');
+    return 'ocList';
+  }
   function openRef(type) {
     const t = REF_TYPES[type];
     state.refType = type;
@@ -514,7 +561,7 @@
     $('#refDoctorBox').hidden = type !== 'doctor';
     $('#refTargetBox').hidden = type === 'doctor';
     $('#refTargetLabel').textContent = t.label;
-    $('#refTarget').setAttribute('list', t.list);
+    $('#refTarget').setAttribute('list', (t.list && orderList(type)) || t.list);
     $('#refTarget').value = '';
     $('#refEyeBox').hidden = !t.eye;
     $('#refAnesBox').hidden = !t.anes;
@@ -609,7 +656,8 @@
     showDeptForm();
     const set = (id, val) => { if (val != null) $('#' + id).value = val; };
     const pickSel = (id, val) => { if (val && [...$('#' + id).options].some((o) => o.value === val)) $('#' + id).value = val; };
-    if (v.Department === 'عيادة الكشف' || !v.Department) {
+    const vf = v.Department ? B.deptForm(v.Department) : 'clinic';
+    if (vf === 'clinic') {
       set('txtComplaint', v.Complaint); set('txtFindings', v.Findings); set('txtDiagnosis', v.Diagnosis);
       if (window.BegolChart) {
         if (v.ProcedureData && v.ProcedureData.exam) window.BegolChart.set(v.ProcedureData.exam);
@@ -620,10 +668,10 @@
       set('ipd', r.ipd || ''); pickSel('lensType', r.lens);
       state.meds = Array.isArray(v.Prescription) ? v.Prescription.map((m) => ({ ...m })) : [];
       renderMeds();
-    } else if (v.Department === 'وحدة الفحوصات') {
+    } else if (vf === 'scans') {
       set('scanType', v.ProcedureName); pickSel('scanEye', v.ProcedureEye); set('scanReport', v.Findings);
       set('scanRef', (v.ProcedureData || {}).referredBy);
-    } else if (v.Department === 'وحدة الليزر') {
+    } else if (vf === 'laser') {
       set('laserType', v.ProcedureName); pickSel('laserEye', v.ProcedureEye); set('laserNotes', v.Findings);
       const d = v.ProcedureData || {};
       set('laserEnergy', d.energy); set('laserSpot', d.spot); set('laserShots', d.shots); set('laserIop', d.postIOP); set('laserRef', d.referredBy);
@@ -722,8 +770,12 @@
   async function loadTemplates() {
     try { templates = await B.q(B.db.from('DoctorTemplates').select('*').order('Title')); }
     catch (e) { templates = []; ['cmbExamTpl', 'cmbRxTpl', 'btnSaveExamTpl', 'btnSaveRxTpl'].forEach((id) => ($('#' + id).hidden = true)); B.$$('[data-rtpl],[data-rtpl-save]').forEach((x) => (x.hidden = true)); return; }
-    const opts = (kind, ph) => {
-      const list = templates.filter((t) => t.Kind === kind);
+    renderTplOptions();
+  }
+  function renderTplOptions() {
+    const spec = B.dept(currentDept()).specialty || 'eye';
+    const opts = (kind, ph, filter) => {
+      const list = templates.filter((t) => t.Kind === kind && (!filter || filter(t)));
       const mine = list.filter((t) => t.OwnerUserID === me.UserID), shared = list.filter((t) => t.OwnerUserID !== me.UserID);
       const o = (t) => `<option value="${t.TemplateID}">${esc(t.Title)}</option>`;
       return `<option value="">${ph}</option>` +
@@ -731,15 +783,10 @@
         (shared.length ? `<optgroup label="قوالب المركز">${shared.map(o).join('')}</optgroup>` : '') +
         (list.length ? '<option value="__manage">حذف قالب…</option>' : '');
     };
-    $('#cmbExamTpl').innerHTML = opts('exam', 'قوالب الكشف');
-    B.$$('[data-rtpl]').forEach((sel) => {
-      const dept = sel.dataset.rtpl;
-      const keep = templates;
-      templates = keep.filter((t) => t.Kind !== 'report' || (t.Body && t.Body.Department === dept));
-      sel.innerHTML = opts('report', 'قوالب التقارير');
-      templates = keep;
-    });
-    $('#cmbRxTpl').innerHTML = opts('rx', 'روشتات جاهزة');
+    const sameSpec = (t) => ((t.Body && t.Body.Specialty) || 'eye') === spec;
+    $('#cmbExamTpl').innerHTML = opts('exam', 'قوالب الكشف', sameSpec);
+    B.$$('[data-rtpl]').forEach((sel) => { sel.innerHTML = opts('report', 'قوالب التقارير', (t) => t.Body && t.Body.Department === sel.dataset.rtpl); });
+    $('#cmbRxTpl').innerHTML = opts('rx', 'روشتات جاهزة', sameSpec);
   }
   async function manageTemplates(kind) {
     const own = templates.filter((t) => t.Kind === kind && (t.OwnerUserID === me.UserID || me.IsAdmin));
@@ -786,16 +833,16 @@
   }
   // Report templates (scans / laser / surgery): ready texts the doctor writes once
   const REPORT_FIELDS = {
-    'وحدة الفحوصات': { proc: 'scanType', text: 'scanReport', ph: 'OCT ماكولا طبيعي' },
-    'وحدة الليزر': { proc: 'laserType', text: 'laserNotes', ph: 'YAG Capsulotomy روتيني' },
-    'وحدة العمليات': { proc: 'surgProc', text: 'surgNotes', ph: 'فاكو + عدسة بدون مضاعفات' }
+    scans: { proc: 'scanType', text: 'scanReport', ph: 'تقرير طبيعي' },
+    laser: { proc: 'laserType', text: 'laserNotes', ph: 'جلسة روتينية' },
+    surgery: { proc: 'surgProc', text: 'surgNotes', ph: 'عملية بدون مضاعفات' }
   };
   document.addEventListener('change', (e) => {
     const sel = e.target.closest('[data-rtpl]'); if (!sel) return;
     const v = sel.value; sel.value = '';
     if (v === '__manage') { manageTemplates('report'); return; }
     const t = templates.find((x) => String(x.TemplateID) === v);
-    const f = REPORT_FIELDS[sel.dataset.rtpl];
+    const f = REPORT_FIELDS[sel.dataset.rtplForm];
     if (!t || !f) return;
     if (t.Body.Proc && !$('#' + f.proc).value.trim()) $('#' + f.proc).value = t.Body.Proc;
     const el = $('#' + f.text);
@@ -804,7 +851,7 @@
     B.toast(`تم تطبيق قالب "${t.Title}"`, 'success');
   });
   B.$$('[data-rtpl-save]').forEach((b) => b.addEventListener('click', () => {
-    const dept = b.dataset.rtplSave, f = REPORT_FIELDS[dept];
+    const dept = b.dataset.rtplSave, f = REPORT_FIELDS[b.dataset.rtplForm];
     const text = $('#' + f.text).value.trim();
     if (!text) { B.toast('اكتب نص التقرير أولاً، وبعدين احفظه كقالب', 'warn'); return; }
     saveTemplate('report', { Department: dept, Proc: $('#' + f.proc).value.trim(), Text: text }, f.ph);
@@ -814,11 +861,11 @@
     const body = { Complaint: $('#txtComplaint').value.trim(), Findings: $('#txtFindings').value.trim(), Diagnosis: $('#txtDiagnosis').value.trim(),
       Chart: window.BegolChart ? window.BegolChart.get() : null };
     if (!body.Complaint && !body.Findings && !body.Diagnosis) { B.toast('اكتب الشكوى أو الفحص أو التشخيص أولاً', 'warn'); return; }
-    saveTemplate('exam', body);
+    saveTemplate('exam', { ...body, Specialty: B.dept(currentDept()).specialty || 'eye' });
   });
   $('#btnSaveRxTpl').addEventListener('click', () => {
     if (!state.meds.length) { B.toast('أضف أدوية للروشتة أولاً', 'warn'); return; }
-    saveTemplate('rx', { meds: state.meds });
+    saveTemplate('rx', { meds: state.meds, Specialty: B.dept(currentDept()).specialty || 'eye' });
   });
 
   // ------------------------------------------------------------------

@@ -27,7 +27,7 @@
     const maxNew = d ? d.MaxNewConsultations : w.MaxNewConsultations;
     const maxFol = d ? d.MaxFollowups : w.MaxFollowups;
     return {
-      source: d ? 'day' : 'week', Department: (d && d.Department) || (w && w.Department) || 'عيادة الكشف',
+      source: d ? 'day' : 'week', Department: (d && d.Department) || (w && w.Department) || ((B.activeDepts().find((x) => x.form === 'clinic') || {}).id || ''),
       Specialty: (d && d.Specialty) || (w && w.Specialty) || '', start, end, step,
       capacity: Number(maxNew || 0) + Number(maxFol || 0) || null, maxNew, maxFol,
       MaxScansOrLaser: d ? d.MaxScansOrLaser : null, locked: !!(d && d.IsLocked),
@@ -37,7 +37,7 @@
 
   $('#callDate').value = B.today();
   $('#callDate').min = B.today();
-  $('#callDept').innerHTML = C.departments.filter((d) => d.id !== 'وحدة العمليات')
+  $('#callDept').innerHTML = B.activeDepts().filter((d) => d.form !== 'surgery')
     .map((d) => `<option value="${esc(d.id)}">${esc(d.label)}</option>`).join('');
 
   const doctors = (await B.run(null, () => B.rpc('list_doctors'))) || [];
@@ -400,7 +400,7 @@
   // ------------------------------------------------------------------
   // Clinic schedules (supervisor / admin only)
   // ------------------------------------------------------------------
-  const deptOptions = C.departments.map((d) => `<option value="${esc(d.id)}">${esc(d.label)}</option>`).join('');
+  const deptOptions = B.activeDepts().map((d) => `<option value="${esc(d.id)}">${esc(d.label)}</option>`).join('');
   $('#schDept').innerHTML = deptOptions; $('#wDept').innerHTML = deptOptions;
   $('#schDoc').innerHTML = $('#callDoctor').innerHTML;
   $('#wDays').innerHTML = DAYS.map((n, i) => `<label class="check"><input type="checkbox" value="${i}">${n}</label>`).join('');

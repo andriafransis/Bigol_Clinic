@@ -29,6 +29,8 @@
     phone: '<path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.13.96.36 1.9.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.91.34 1.85.57 2.81.7A2 2 0 0 1 22 16.92z"/>',
     tv: '<rect width="20" height="15" x="2" y="7" rx="2"/><path d="m17 2-5 5-5-5"/>',
     shield: '<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>',
+    'chevron-up': '<path d="m18 15-6-6-6 6"/>',
+    'chevron-down': '<path d="m6 9 6 6 6-6"/>',
     moon: '<path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/>',
     sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/>',
     monitor: '<rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/>',
@@ -211,9 +213,49 @@
     'ticketFooter', 'logo', 'primaryColor', 'sidebarColor', 'currency', 'slotStart', 'slotEnd', 'slotStep', 'counters',
     'dilationMinutes', 'deptLabels', 'theme', 'tvRepeat', 'tvVoice', 'tvTicker', 'tvRate', 'tvPitch', 'tvChime', 'tvCounterText', 'tvClinicText',
     'printPaper', 'printShowLogo', 'printHeaderLine', 'printFooter', 'printSignature', 'printPreprinted', 'printTopSpace',
-    'ticketWidth', 'ticketShowLogo', 'ticketNote'];
+    'ticketWidth', 'ticketShowLogo', 'ticketNote', 'departments', 'appName', 'appIcon192', 'appIcon512', 'appIconMaskable', 'appIcon180', 'appIconBg', 'appIconZoom'];
   const DEFAULT_LABELS = Object.fromEntries(C.departments.map((d) => [d.id, d.label]));
   B.DEFAULTS = Object.fromEntries(BRAND_KEYS.map((k) => [k, k === 'deptLabels' ? { ...DEFAULT_LABELS } : JSON.parse(JSON.stringify(C[k] ?? ''))]));
+
+  /* ---------------- departments ---------------- */
+  const FORMS = ['clinic', 'scans', 'laser', 'surgery'];
+  const ICON_BY_FORM = { clinic: 'stethoscope', scans: 'scan', laser: 'zap', surgery: 'scalpel' };
+  /** The department object for an id (falls back to a clinic) */
+  B.dept = (id) => C.departments.find((d) => d.id === id) || { id, label: id || '', form: 'clinic', specialty: 'eye', icon: 'stethoscope' };
+  B.deptForm = (id) => B.dept(id).form || 'clinic';
+  B.deptLabel = (id) => B.dept(id).label;
+  /** True when this department works per eye (OD / OS); other specialties use right / left / not applicable */
+  B.isEyeDept = (id) => (B.dept(id).specialty || 'eye') === 'eye';
+  /** Departments shown in lists (hidden ones keep their history but take no new patients) */
+  B.activeDepts = () => {
+    const list = C.departments.filter((d) => !d.hidden);
+    const mine = B.user && !B.user.IsAdmin ? String(B.user.AllowedDepts || '').split(',').map((x) => x.trim()).filter(Boolean) : [];
+    return mine.length ? list.filter((d) => mine.includes(d.id)) : list;
+  };
+  /** Every working department, whoever is logged in (for admin screens) */
+  B.allDepts = () => C.departments.filter((d) => !d.hidden);
+  /** Side choices for a department: eye departments → OD / OS / OU, others → right / left / both / n.a. */
+  B.sideOptions = (id) => (B.isEyeDept(id)
+    ? [['العين اليمنى (OD)', 'العين اليمنى (OD)'], ['العين اليسرى (OS)', 'العين اليسرى (OS)'], ['العينين (OU)', 'العينين (OU)']]
+    : [['لا ينطبق', 'لا ينطبق'], ['الجهة اليمنى', 'الجهة اليمنى'], ['الجهة اليسرى', 'الجهة اليسرى'], ['الجهتين', 'الجهتين']]);
+
+  /** Refill a "side / eye" select for the department and relabel its <label> */
+  B.fillSides = function (sel, deptId, keep) {
+    if (!sel) return;
+    const eye = B.isEyeDept(deptId);
+    const cur = sel.value;
+    const opts = B.sideOptions(deptId);
+    if (sel.dataset.sideMode === (eye ? 'eye' : 'side') && sel.options.length) return;
+    sel.dataset.sideMode = eye ? 'eye' : 'side';
+    sel.innerHTML = opts.map(([v, l]) => `<option value="${B.esc(v)}">${B.esc(l)}</option>`).join('');
+    if (keep && opts.some(([v]) => v === cur)) sel.value = cur;
+    const lab = document.querySelector(`label[for="${sel.id}"]`);
+    if (lab) lab.textContent = eye ? 'العين' : 'الجهة';
+  };
+  /** Where a medicine is used: eyes for eye departments, route for others */
+  B.medSites = (deptId) => (B.isEyeDept(deptId)
+    ? ['العينين (OU)', 'العين اليمنى (OD)', 'العين اليسرى (OS)']
+    : ['بالفم', 'موضعي على الجلد', 'حقن عضل', 'حقن وريد', 'حقن تحت الجلد', 'استنشاق', 'نقط أنف', 'نقط أذن', 'لبوس', 'مهبلي']);
 
   function hexMix(hex, target, amount) {
     const h = String(hex || '').replace('#', '');
@@ -258,14 +300,72 @@
   };
   B.applySettings = function (data) {
     if (!data || typeof data !== 'object') return;
-    BRAND_KEYS.forEach((k) => { if (k in data && data[k] !== null && k !== 'deptLabels') C[k] = data[k]; });
-    const labels = { ...DEFAULT_LABELS, ...(data.deptLabels || {}) };
-    C.departments.forEach((d) => { if (labels[d.id]) d.label = labels[d.id]; });
+    BRAND_KEYS.forEach((k) => { if (k in data && data[k] !== null && k !== 'deptLabels' && k !== 'departments') C[k] = data[k]; });
+    if (Array.isArray(data.departments) && data.departments.length) {
+      C.departments = data.departments.filter((d) => d && d.id).map((d) => ({
+        id: String(d.id), label: d.label || d.id, icon: d.icon || ICON_BY_FORM[d.form] || 'stethoscope',
+        form: FORMS.includes(d.form) ? d.form : 'clinic', specialty: d.specialty || 'general', hidden: !!d.hidden
+      }));
+    } else {
+      // older settings: only the four eye departments with custom labels
+      const labels = { ...DEFAULT_LABELS, ...(data.deptLabels || {}) };
+      C.departments.forEach((d) => { if (labels[d.id]) d.label = labels[d.id]; });
+    }
     if (!Array.isArray(C.counters) || !C.counters.length) C.counters = B.DEFAULTS.counters;
     C.appointmentSlots = window.BEGOL_SLOTS(C);
     applyTheme();
+    applyAppIdentity();
     if (document.readyState !== 'loading') B.fillBrand();
   };
+
+  /** Name shown under the icon on phones / desktops */
+  B.appName = () => String(C.appName || '').trim() || String(C.clinicName || C.systemName || 'بيجول').trim().split(/\s+/).slice(0, 3).join(' ');
+  /**
+   * The installed app takes the centre's own name and colours: the web app manifest
+   * is built from the settings (Android / Chrome / Edge) and the iPhone title is set too.
+   */
+  let manifestUrl = null;
+  function applyAppIdentity() {
+    try {
+      const base = new URL('./', location.href).href;
+      const abs = (p) => new URL(p, base).href;
+      const short = B.appName();
+      const m = {
+        name: `${C.clinicName || short} — ${C.systemName || 'بيجول'}`, short_name: short,
+        description: `${C.systemName || 'بيجول'} لإدارة ${C.clinicName || 'المركز'}`,
+        lang: 'ar', dir: 'rtl', id: base, start_url: abs('index.html'), scope: base, display: 'standalone', orientation: 'any',
+        background_color: C.sidebarColor || '#0B2239', theme_color: C.sidebarColor || '#0B2239', categories: ['medical', 'business', 'productivity'],
+        icons: [
+          { src: C.appIcon192 || abs('assets/icons/icon-192.png'), sizes: '192x192', type: 'image/png', purpose: 'any' },
+          { src: C.appIcon512 || abs('assets/icons/icon-512.png'), sizes: '512x512', type: 'image/png', purpose: 'any' },
+          { src: C.appIconMaskable || abs('assets/icons/maskable-512.png'), sizes: '512x512', type: 'image/png', purpose: 'maskable' }
+        ],
+        shortcuts: [
+          { name: 'الاستقبال', url: abs('reception.html') }, { name: 'العيادة', url: abs('doctor.html') }, { name: 'شاشة الانتظار', url: abs('queue.html') }
+        ]
+      };
+      const link = document.querySelector('link[rel="manifest"]');
+      if (link) {
+        if (manifestUrl) URL.revokeObjectURL(manifestUrl);
+        manifestUrl = URL.createObjectURL(new Blob([JSON.stringify(m)], { type: 'application/manifest+json' }));
+        link.href = manifestUrl;
+      }
+      const meta = (name, content) => {
+        let el = document.querySelector(`meta[name="${name}"]`);
+        if (!el) { el = document.createElement('meta'); el.name = name; document.head.appendChild(el); }
+        el.content = content;
+      };
+      meta('apple-mobile-web-app-title', short);
+      meta('application-name', short);
+      meta('theme-color', C.sidebarColor || '#0B2239');
+      const linkTag = (rel, href) => {
+        let el = document.querySelector(`link[rel="${rel}"]`);
+        if (!el) { el = document.createElement('link'); el.rel = rel; document.head.appendChild(el); }
+        el.href = href;
+      };
+      if (C.appIcon192) { linkTag('apple-touch-icon', C.appIcon180 || C.appIcon192); linkTag('icon', C.appIcon192); }
+    } catch (e) { /* ignore */ }
+  }
   B.loadSettings = async function () {
     try {
       const { data, error } = await B.db.from('AppSettings').select('Data').eq('Id', 1).maybeSingle();
@@ -999,6 +1099,16 @@
         return new Promise(() => {});
       }
       B.user = me;
+      const lic = me.License || null;
+      if (lic && lic.ok === false) {
+        // expired licence: nothing clinical works until it is renewed
+        s.innerHTML = `<div class="empty" style="color:#C9D6E2;max-width:520px;margin:auto">${B.icon('key')}<div class="e-title" style="color:#fff">انتهى ترخيص البرنامج</div>
+          <p>انتهى الترخيص بتاريخ <b>${B.esc(lic.expiresAt || '')}</b>. بياناتك محفوظة بالكامل، وهترجع تشتغل أول ما يتجدد الترخيص.</p>
+          <p>للتجديد تواصل مع مطوّر البرنامج${C.developer ? ': <b>' + B.esc(C.developer) + '</b>' : ''}.</p>
+          <p style="margin-top:14px"><button class="btn" id="licOut">${B.icon('logout')}تسجيل الخروج</button></p></div>`;
+        s.querySelector('#licOut').addEventListener('click', async () => { await B.db.auth.signOut(); location.replace('index.html'); });
+        return new Promise(() => {});
+      }
       if (screen && !B.can(screen)) {
         B.flash('ليس لديك صلاحية لفتح هذه الشاشة.', 'warn');
         location.replace(B.homeFor(me));
@@ -1007,6 +1117,10 @@
       if (!opts.bare) renderShell(screen, opts);
       B.fillBrand();
       B.db.auth.onAuthStateChange((evt) => { if (evt === 'SIGNED_OUT') location.replace('index.html'); });
+      if (lic && lic.daysLeft !== null && lic.daysLeft !== undefined && lic.daysLeft <= 14 && me.IsAdmin && !sessionStorage.getItem('begol-lic-warned')) {
+        sessionStorage.setItem('begol-lic-warned', '1');
+        setTimeout(() => B.toast(`الترخيص بينتهي بعد ${lic.daysLeft} يوم. تواصل مع مطوّر البرنامج للتجديد.`, 'warn'), 800);
+      }
       const f = sessionStorage.getItem('begol-flash');
       if (f) { sessionStorage.removeItem('begol-flash'); const j = JSON.parse(f); setTimeout(() => B.toast(j.msg, j.type), 300); }
       return me;

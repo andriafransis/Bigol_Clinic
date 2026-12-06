@@ -124,7 +124,7 @@
     } else if (act === 'back') {
       update(id, { CalledAt: null, Status: r.Status === 'DilationReady' ? 'DilationReady' : 'Waiting' }, 'رجع للانتظار');
     } else if (act === 'move') {
-      const v = await choose('تحويل المريض لقسم', C.departments.map((d) => [d.id, d.label]), r.Department);
+      const v = await choose('تحويل المريض لقسم', B.allDepts().map((d) => [d.id, d.label]), r.Department);
       if (v && v !== r.Department) update(id, { Department: v, CalledAt: null }, 'تم التحويل');
     } else if (act === 'doctor') {
       const v = await choose('اختيار الطبيب', [['', 'بدون طبيب محدد'], ...doctors.map((d) => [d.FullName, 'د. ' + d.FullName])], r.DoctorName || '');
