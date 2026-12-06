@@ -222,6 +222,11 @@ begin
     raise exception 'إعدادات العيادة للمالك أو مدير العيادة فقط' using errcode = '42501';
   end if;
   if jsonb_typeof(p_data) <> 'object' then raise exception 'بيانات غير صالحة'; end if;
+  -- اسم المنظومة واسم/أيقونة التطبيق على الموبايل: للمالك بس، محدش غيره يقدر يغيّرهم
+  if not public.app_is_super_admin() then
+    p_data := p_data - array['systemName', 'systemNameEn', 'appName', 'developer',
+                             'appIcon192', 'appIcon512', 'appIconMaskable', 'appIcon180', 'appIconBg', 'appIconZoom'];
+  end if;
   if length(p_data::text) > 900000 then raise exception 'حجم الإعدادات كبير جداً (صغّر الشعار)'; end if;
   select * into t from public."Tenants" where "TenantID" = v_t;
   if p_data ? 'departments' and not public.app_is_super_admin() then

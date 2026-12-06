@@ -448,12 +448,20 @@
   };
   const settingsKey = () => C.store('begol-settings') + (B.tenantId() > 1 ? ':t' + B.tenantId() : '');
   B.settingsKey = settingsKey;
+  const OWNER_KEYS = ['systemName', 'systemNameEn', 'appName', 'developer', 'appIcon192', 'appIcon512', 'appIconMaskable', 'appIcon180', 'appIconBg', 'appIconZoom'];
+  B.OWNER_KEYS = OWNER_KEYS;
   B.loadSettings = async function () {
     try {
-      const { data, error } = await B.db.from('AppSettings').select('Data').eq('Id', B.tenantId()).maybeSingle();
-      if (!error && data && data.Data) {
-        localStorage.setItem(settingsKey(), JSON.stringify(data.Data));
-        B.applySettings(data.Data);
+      const t = B.tenantId();
+      const { data, error } = await B.db.from('AppSettings').select('Id,Data').in('Id', t === 1 ? [1] : [1, t]);
+      if (!error && data && data.length) {
+        const mine = (data.find((r) => r.Id === t) || {}).Data || {};
+        const owner = (data.find((r) => r.Id === 1) || {}).Data || {};
+        // the system name and the phone app's name / icon are the owner's, the same in every clinic
+        const merged = Object.assign({}, mine);
+        if (t !== 1) OWNER_KEYS.forEach((k) => { if (k in owner) merged[k] = owner[k]; else delete merged[k]; });
+        localStorage.setItem(settingsKey(), JSON.stringify(merged));
+        B.applySettings(merged);
       }
     } catch (e) { /* offline or table not created yet → defaults / cache */ }
   };
@@ -1141,7 +1149,7 @@
           <a class="tb-brand" href="${B.homeFor(u)}" aria-label="${B.esc(C.systemName)}">
             <span class="logo-3d" aria-hidden="true"><span class="logo-3d-coin">${B.mark()}</span></span>
             <span class="tb-text"><span class="tb-name">${B.esc(C.systemName || 'بيجول')}</span>
-              <span class="tb-page">${B.esc(current.label)}${C.clinicName ? ' • ' + B.esc(C.clinicName) : ''}</span></span>
+              <span class="tb-page">${B.esc(C.clinicName || current.label)}</span></span>
           </a>
           <span class="tb-actions">
             <button class="btn-icon" data-install hidden aria-label="تثبيت التطبيق">${B.icon('download')}</button>

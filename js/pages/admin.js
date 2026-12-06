@@ -1600,6 +1600,18 @@
   async function loadTenants() {
     try { tenants = (await B.rpc('owner_list_tenants')) || []; $('#tnMissing').hidden = true; }
     catch (e) { tenants = []; $('#tnMissing').hidden = false; }
+    // are the isolation updates (009 → 014) installed in Supabase?
+    try {
+      const st = await B.rpc('begol_setup_status');
+      const miss = [!st.isolation && '009', !st.cleanup && '011', !st.ownName && '013'].filter(Boolean);
+      $('#tnSetup').hidden = false;
+      $('#tnSetup').className = 'callout ' + (miss.length ? 'warn' : 'success');
+      $('#tnSetup').innerHTML = miss.length ? `ملفات لسه ما اتشغلتش في Supabase: <b>${miss.join('، ')}</b>. من غيرها العيادات ممكن تشوف بيانات بعض.`
+        : `${B.icon('check')} كل عيادة معزولة: بياناتها وجداولها ليها لوحدها (التحديثات لحد 014 متشغلة).`;
+    } catch (e) {
+      $('#tnSetup').hidden = false; $('#tnSetup').className = 'callout warn';
+      $('#tnSetup').innerHTML = 'شغّل ملف <b>014_clinic_tables_view.sql</b> في Supabase عشان البرنامج يقدر يتأكد إن العيادات معزولة.';
+    }
     renderTenants();
   }
   const isHome = (t) => Number(t.TenantID) === Number(me.HomeTenantID || 1);
@@ -1631,6 +1643,7 @@
         <div class="tn-act">${here ? '' : `<button type="button" class="btn btn-primary btn-sm" data-tn-enter="${t.TenantID}">${B.icon('arrow-right')}ادخل العيادة</button>`}
           <button type="button" class="btn btn-sm" data-tn-edit="${t.TenantID}">${B.icon('edit')}الترخيص</button>
           <button type="button" class="btn btn-sm" data-tn-link="${t.TenantID}">${B.icon('paperclip')}لينك التسجيل</button>
+          <button type="button" class="btn btn-sm" data-tn-tables="${t.TenantID}">${B.icon('list')}جداول العيادة</button>
           <button type="button" class="btn btn-sm btn-ghost danger-text" data-tn-reset="${t.TenantID}">${B.icon('refresh')}تصفير المرضى</button>
           <button type="button" class="btn btn-sm btn-danger" data-tn-del="${t.TenantID}">${B.icon('trash')}مسح العيادة</button></div>
       </article>`;
@@ -1642,6 +1655,24 @@
     $('#tnList').addEventListener('click', async (e) => {
       const en = e.target.closest('[data-tn-enter]'), ed = e.target.closest('[data-tn-edit]'), ln = e.target.closest('[data-tn-link]');
       const rs = e.target.closest('[data-tn-reset]'), dl = e.target.closest('[data-tn-del]');
+      const tb = e.target.closest('[data-tn-tables]');
+      if (tb) {
+        const t = tenants.find((x) => String(x.TenantID) === tb.dataset.tnTables);
+        B.run(tb, async () => {
+          const rows = (await B.rpc('owner_tenant_tables', { p_tenant: +tb.dataset.tnTables })) || [];
+          const d = document.createElement('dialog');
+          d.className = 'modal';
+          d.innerHTML = `<div class="modal-head"><div class="modal-title">جداول ${esc(t ? t.Name : '')}</div></div>
+            <div class="modal-body"><p class="small muted" style="margin-top:0">ده كل اللي متسجل باسم العيادة دي بس. محدش غيرها (وغيرك كمالك) يشوفه، ومش بيتنسخ ولا بيتربط بأي عيادة تانية.</p>
+            <table class="table"><thead><tr><th>الجدول</th><th>عدد السطور</th></tr></thead><tbody>${rows.map((r) =>
+              `<tr><td>${esc(r.Label)} <span class="small muted ltr">${esc(r.Table)}</span></td><td><b>${r.Rows}</b></td></tr>`).join('')}</tbody></table></div>
+            <div class="modal-foot"><button type="button" class="btn" data-close>قفل</button></div>`;
+          document.body.appendChild(d);
+          d.addEventListener('click', (ev) => { if (ev.target.closest('[data-close]') || ev.target === d) { d.close(); d.remove(); } });
+          d.showModal();
+        });
+        return;
+      }
       if (e.target.closest('[data-tn-newlink]')) {
         const url = new URL('signup.html' + (C.clientId ? '?c=' + encodeURIComponent(C.clientId) : ''), location.href).href;
         try { await navigator.clipboard.writeText(url); B.toast('اتنسخ لينك تسجيل دكتور جديد (كل دكتور بياخد عيادة لوحده): ' + url, 'success'); } catch (x) { B.toast(url, 'info'); }
@@ -1709,6 +1740,18 @@
   const tabs = ['signups', 'monitor', 'patients', 'depts', 'catalog', 'rooms', 'services', 'meds', 'users', 'insurance', 'merge', 'reports', 'audit']
     .concat(CAN_BRAND ? ['brand'] : []).concat(me.IsSuperAdmin ? ['tenants'] : []);
   if (CAN_BRAND) { $('#tabBrand').hidden = false; initBrand(); }
+  // the system name and the phone app's name / icon belong to the owner only
+  if (CAN_BRAND && !me.IsSuperAdmin) {
+    ['bAppName', 'bSystem', 'bSystemEn', 'bDev'].forEach((id) => {
+      const f = $('#' + id); if (!f) return;
+      f.readOnly = true; f.classList.add('locked');
+      f.title = 'اسم المنظومة واسم التطبيق بيتغيروا من المالك بس';
+    });
+    const ip = $('#icoPreview') && $('#icoPreview').closest('.panel'); if (ip) ip.hidden = true;
+    const n = document.createElement('div');
+    n.className = 'small muted'; n.textContent = 'اسم النظام واسم التطبيق على الموبايل ثابتين — بيتغيروا من مالك المنظومة بس.';
+    const sys = $('#bSystem'); if (sys) sys.closest('.field').appendChild(n);
+  }
   if (me.IsSuperAdmin) $('#ownerGroup').hidden = false;
   // shared reference lists (diagnoses, orders, device models) are edited by the owner only
   if (!me.IsSuperAdmin) {

@@ -1092,7 +1092,7 @@ body.not-owner [data-edit-cat], body.not-owner [data-edit-lib] { display: none; 
   .topbar .tb-brand { display: flex; flex-direction: column; align-items: center; gap: 4px; color: #fff; text-decoration: none; min-width: 0; }
   .topbar .tb-text { display: grid; justify-items: center; line-height: 1.15; min-width: 0; }
   .topbar .tb-name { font-weight: 800; font-size: 18px; letter-spacing: .2px; }
-  .topbar .tb-page { font-size: 11.5px; color: #8FA6BA; max-width: 52vw; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .topbar .tb-page { font-size: 13px; font-weight: 600; color: #A9C4D3; max-width: 52vw; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 }
 /* 3D turning logo: a coin that turns slowly, with a soft glow under it */
 .logo-3d { position: relative; width: 40px; height: 40px; perspective: 220px; display: grid; place-items: center; }
@@ -1169,3 +1169,6 @@ body.adm-in-section .adm-hero, body.adm-in-section #adminTabs, body.adm-in-secti
 .db-unit .cc-ic { width: 34px; height: 34px; border-radius: 10px; display: grid; place-items: center; background: var(--iris-50); color: var(--iris-600); flex: none; }
 .db-unit .grow { display: grid; gap: 4px; }
 .input.input-sm { padding: 5px 9px; font-size: 13px; height: auto; }
+.input.locked { background: var(--panel-2); color: var(--muted); cursor: not-allowed; }
+.callout.success { background: #E8F7EF; border-color: #A8DFC0; color: #145C36; }
+.callout.success svg { width: 16px; height: 16px; vertical-align: -3px; }
