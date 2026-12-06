@@ -28,6 +28,7 @@
       <button type="button" class="btn btn-ghost btn-sm" id="admBack" data-i="arrow-right">الرئيسية</button>
       <span class="adm-section-ic" id="admSecIc"></span>
       <div class="grow"><h1 class="adm-section-title" id="admSecTitle"></h1><div class="small muted" id="admSecSub"></div></div>
+      <div class="adm-scope" id="admScope"></div>
     </div>
     <nav class="adm-chips" id="admChips" aria-label="أقسام الإدارة"></nav>
   </div>
@@ -125,7 +126,14 @@
     <div class="callout info">كل قسم بيظهر في الاستقبال والكول سنتر وشاشة الطبيب. <b>نوع الشغل</b> بيحدد الفورم اللي الدكتور بيكتب فيه، و<b>التخصص</b> بيحدد أقسام ملف الكشف (عيون، باطنة، نسا…).</div>
     <div class="panel">
       <div class="panel-head"><div class="panel-title"><span data-i="plus"></span>إضافة سريعة لعيادة تخصص</div></div>
-      <div class="panel-body"><div class="row" id="deptQuick" style="gap:8px"></div></div>
+      <div class="panel-body"><div class="row" id="deptQuick" style="gap:8px"></div>
+        <div class="dept-builder" id="deptBuilder" hidden>
+          <div class="field"><label for="dbName">اسم العيادة</label><input class="input" id="dbName"></div>
+          <div class="field"><span class="label">العيادة دي فيها إيه؟ (الكشف والاستشارة موجودين دايماً)</span>
+            <div class="db-units" id="dbUnits"></div></div>
+          <div class="row" style="gap:8px"><button type="button" class="btn btn-primary" id="dbAdd" data-i="plus">أضف العيادة</button>
+            <button type="button" class="btn btn-ghost" id="dbCancel">إلغاء</button></div>
+        </div></div>
     </div>
     <div class="split">
       <form class="panel sticky-side" id="deptForm" autocomplete="off">
@@ -222,7 +230,7 @@
           <div class="grid g-2">
             <div class="field"><label for="devKind">النوع</label><select class="select" id="devKind">
               <option value="autoref">أوتورفراكتوميتر (مقاسات)</option><option value="tonometer">جهاز ضغط العين</option><option value="lensmeter">لينسميتر (مقاس النظارة)</option>
-              <option value="keratometer">كيراتوميتر</option><option value="biometer">بيوميتر (مقاس العدسة)</option><option value="oct">OCT</option><option value="perimeter">مجال إبصار</option><option value="fundus">تصوير قاع العين</option>
+              <option value="keratometer">كيراتوميتر</option><option value="biometer">بيوميتر (مقاس العدسة)</option><option value="oct">OCT</option><option value="perimeter">مجال إبصار</option><option value="fundus">تصوير قاع العين</option><option value="laser">جهاز ليزر</option>
               <option value="lab">جهاز تحاليل</option><option value="ecg">رسم قلب</option><option value="ultrasound">سونار</option><option value="xray">أشعة</option><option value="vitals">علامات حيوية</option><option value="other">جهاز آخر</option></select></div>
             <div class="field"><label for="devModel">الموديل</label><input class="input ltr" id="devModel" placeholder="Nidek ARK-1 / Topcon KR-800"></div>
           </div>
@@ -259,7 +267,7 @@
           </div>
           <div class="grid g-2">
             <div class="field"><label for="libKind">النوع</label><select class="select" id="libKind"><option value="autoref">أوتورفراكتوميتر (مقاسات)</option><option value="tonometer">جهاز ضغط العين</option><option value="lensmeter">لينسميتر (مقاس النظارة)</option>
-              <option value="keratometer">كيراتوميتر</option><option value="biometer">بيوميتر (مقاس العدسة)</option><option value="oct">OCT</option><option value="perimeter">مجال إبصار</option><option value="fundus">تصوير قاع العين</option>
+              <option value="keratometer">كيراتوميتر</option><option value="biometer">بيوميتر (مقاس العدسة)</option><option value="oct">OCT</option><option value="perimeter">مجال إبصار</option><option value="fundus">تصوير قاع العين</option><option value="laser">جهاز ليزر</option>
               <option value="lab">جهاز تحاليل</option><option value="ecg">رسم قلب</option><option value="ultrasound">سونار</option><option value="xray">أشعة</option><option value="vitals">علامات حيوية</option><option value="other">جهاز آخر</option></select></div>
             <div class="field"><label for="libConn">طريقة الربط</label><select class="select" id="libConn"><option value="serial">كابل سيريال RS-232</option><option value="usb">USB</option><option value="network">شبكة</option><option value="file">ملف</option></select></div>
           </div>

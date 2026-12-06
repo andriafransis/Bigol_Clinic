@@ -1155,3 +1155,17 @@ body.adm-in-section .adm-hero, body.adm-in-section #adminTabs, body.adm-in-secti
 @keyframes le-spin { to { transform: rotate(360deg); } }
 @keyframes le-breathe { 0%, 100% { transform: scale(.92); opacity: .85; } 50% { transform: scale(1.06); opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .le-ring, .le-glow { animation: none; } }
+.tn-home { grid-column: 1 / -1; background: linear-gradient(135deg, var(--panel), var(--iris-50)); }
+.adm-scope { margin-inline-start: auto; }
+.scope-chip, .scope-pick { display: inline-flex; align-items: center; gap: 8px; padding: 6px 12px; border-radius: 12px; background: #FFF4D6; color: #5A3E00; font-size: 13.5px; font-weight: 600; border: 1px solid #F2D58A; }
+.scope-chip.shared { background: var(--iris-50); color: var(--iris-600); border-color: transparent; }
+.scope-chip svg, .scope-pick svg { width: 16px; height: 16px; }
+.scope-pick .select { width: auto; min-width: 190px; padding-block: 6px; height: auto; background-color: #fff; font-weight: 700; }
+@media (max-width: 700px) { .adm-section-top { flex-wrap: wrap; } .adm-scope { width: 100%; } .scope-pick { width: 100%; } .scope-pick .select { flex: 1; min-width: 0; } }
+.dept-builder { margin-top: 14px; padding: 14px; border-radius: 14px; border: 1.5px solid var(--iris-600); background: var(--iris-50); display: grid; gap: 12px; }
+.db-units { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 8px; }
+.db-unit { display: flex; align-items: center; gap: 10px; padding: 10px; border-radius: 12px; background: var(--panel); border: 1.5px solid var(--line); cursor: pointer; }
+.db-unit:has(input[type=checkbox]:checked) { border-color: var(--iris-600); }
+.db-unit .cc-ic { width: 34px; height: 34px; border-radius: 10px; display: grid; place-items: center; background: var(--iris-50); color: var(--iris-600); flex: none; }
+.db-unit .grow { display: grid; gap: 4px; }
+.input.input-sm { padding: 5px 9px; font-size: 13px; height: auto; }

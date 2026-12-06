@@ -567,15 +567,11 @@ begin
             'kioskButtons', '[]'::jsonb, 'counters', jsonb_build_array('شباك 1'), 'tvShowNames', false), now(), public.app_user_label())
   on conflict ("Id") do nothing;
 
-  -- بداية جاهزة: خدمة الكشف، غرفة الكشف، وقايمة الأدوية والتحاليل من المركز الرئيسي
+  -- بداية فاضية: خدمة "كشف" و"استشارة" بسعر 0 وغرفة كشف. الأدوية والتأمين والتحاليل كل عيادة تحطها لنفسها.
   insert into public."ClinicServices" ("TenantID", "ServiceName", "Category", "Price", "FollowupPrice", "FollowupDays", "IsActive")
   values (v_t, 'كشف', v_dept, 0, 0, 14, true);
   insert into public."ClinicRooms" ("TenantID", "Name", "Department", "IsActive") values (v_t, 'غرفة الكشف', v_dept, true)
   on conflict do nothing;
-  insert into public."Medications" ("TenantID", "TradeName", "Category", "DefaultDose", "Instructions", "IsActive")
-  select v_t, "TradeName", "Category", "DefaultDose", "Instructions", "IsActive" from public."Medications" where "TenantID" = 1;
-  insert into public."LabTests" ("TenantID", "NameAr", "NameEn", "Category", "Notes", "IsActive")
-  select v_t, "NameAr", "NameEn", "Category", "Notes", "IsActive" from public."LabTests" where "TenantID" = 1;
 
   perform public._begol_log(null, 'TENANT_CREATE', format('clinic #%s %s (%s)', v_t, v_name, v_spec));
   return v_t;

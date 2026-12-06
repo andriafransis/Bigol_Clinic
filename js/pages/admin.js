@@ -32,6 +32,31 @@
     $('#admChips').innerHTML = B.$$('#adminTabs [data-tab]').filter((b) => !b.hidden && !b.closest('[hidden]')).map((b) =>
       `<button type="button" data-chip="${b.dataset.tab}" class="${b.dataset.tab === tab ? 'on' : ''}" ${b.dataset.tab === tab ? 'aria-current="page"' : ''}>${esc(b.querySelector('b').childNodes[0].textContent.trim())}</button>`).join('');
     const on = $('#admChips .on'); if (on) on.scrollIntoView({ block: 'nearest', inline: 'center' });
+    renderScope(tab);
+  }
+  // Which clinic am I editing? Prices, medicines, insurance, users… always belong to ONE clinic.
+  // The owner can switch the clinic right here (no "general" list for everybody).
+  const SHARED_TABS = { catalog: 'مشترك لكل العيادات (المالك بس بيعدّله)', tenants: '' };
+  let scopeList = null;
+  async function renderScope(tab) {
+    const box = $('#admScope');
+    if (tab in SHARED_TABS) { box.innerHTML = SHARED_TABS[tab] ? `<span class="scope-chip shared">${B.icon('building')}${esc(SHARED_TABS[tab])}</span>` : ''; return; }
+    const name = me.TenantName || C.clinicName || '';
+    if (!me.IsSuperAdmin) { box.innerHTML = `<span class="scope-chip">${B.icon('stethoscope')}بتعدّل في: <b>${esc(name)}</b></span>`; return; }
+    if (!scopeList) { try { scopeList = (await B.rpc('owner_list_tenants')) || []; } catch (e) { scopeList = []; } }
+    if (!scopeList.length) { box.innerHTML = name ? `<span class="scope-chip">${B.icon('stethoscope')}بتعدّل في: <b>${esc(name)}</b></span>` : ''; return; }
+    const home = Number(me.HomeTenantID || 1);
+    box.innerHTML = `<label class="scope-pick">${B.icon('stethoscope')}<span>بتعدّل في</span>
+      <select class="select" id="scopeSel" aria-label="العيادة اللي بتعدّل فيها">${scopeList.map((t) =>
+        `<option value="${t.TenantID}" ${Number(t.TenantID) === Number(me.TenantID) ? 'selected' : ''}>${Number(t.TenantID) === home ? 'إدارة المنظومة (عندي)' : esc(t.Name)}</option>`).join('')}</select></label>`;
+    $('#scopeSel').addEventListener('change', async (e) => {
+      const t = +e.target.value;
+      try {
+        await B.rpc('owner_switch_tenant', { p_tenant: t === home ? null : t });
+        localStorage.setItem(C.store('begol-tenant'), String(t));
+        location.reload();
+      } catch (err) { B.toast(B.errMsg(err), 'error'); }
+    });
   }
   $('#admBack').addEventListener('click', () => showHome());
   $('#admChips').addEventListener('click', (e) => { const b = e.target.closest('[data-chip]'); if (b) switchTab(b.dataset.chip); });
@@ -571,13 +596,46 @@
   }
   const resetDept = () => { $('#deptForm').reset(); $('#deptId').value = ''; $('#deptForm2').value = 'clinic'; $('#deptSpec').value = (SPEC_OK[0] || ['general'])[0]; $('#deptFormTitle').textContent = 'قسم جديد'; $('#deptDelete').hidden = true; };
   $('#deptNew').addEventListener('click', resetDept);
+  /* Quick add: a clinic of a specialty + the units it really has (فحوصات / ليزر / عمليات).
+     Units are grouped under their clinic in every screen (العيون ← الكشف، الفحوصات، الليزر، العمليات). */
+  const UNIT_TYPES = [
+    { form: 'scans', label: 'فحوصات وأشعة', icon: 'scan', hint: { eye: 'أشعة العيون', obgyn: 'سونار', cardio: 'رسم قلب وإيكو', ent: 'سمعيات ومناظير', gastro: 'مناظير', uro: 'سونار مسالك', ortho: 'أشعة عظام' } },
+    { form: 'laser', label: 'ليزر وجلسات', icon: 'zap', hint: { eye: 'ليزر العيون', derma: 'ليزر الجلدية والتجميل', physio: 'جلسات العلاج الطبيعي', dental: 'ليزر الأسنان', uro: 'تفتيت الحصوات' } },
+    { form: 'surgery', label: 'عمليات', icon: 'scalpel', hint: { eye: 'عمليات العيون', surgery: 'العمليات الجراحية', obgyn: 'ولادة وعمليات', ortho: 'عمليات العظام', ent: 'عمليات الأنف والأذن', uro: 'عمليات المسالك' } }
+  ];
+  const UNIT_DEFAULT = { eye: ['scans', 'laser', 'surgery'], derma: ['laser'], surgery: ['surgery'], obgyn: ['scans'] };
+  let dbSpec = null;
   $('#deptQuick').addEventListener('click', (e) => {
     const b = e.target.closest('[data-quick]'); if (!b) return;
-    resetDept();
-    $('#deptLabel').value = 'عيادة ' + ((SPEC[b.dataset.quick] || {}).label || '').split(' / ')[0];
-    $('#deptSpec').value = b.dataset.quick;
-    $('#deptLabel').focus();
-    B.toast('راجع الاسم واضغط حفظ', 'info');
+    dbSpec = b.dataset.quick;
+    const short = ((SPEC[dbSpec] || {}).label || '').split(' / ')[0];
+    $('#dbName').value = 'عيادة ' + short;
+    $('#dbUnits').innerHTML = UNIT_TYPES.map((u) => {
+      const name = u.hint[dbSpec] || `${u.label} ${short}`;
+      return `<label class="db-unit"><input type="checkbox" value="${u.form}" ${(UNIT_DEFAULT[dbSpec] || []).includes(u.form) ? 'checked' : ''}>
+        <span class="cc-ic">${B.icon(u.icon)}</span><span class="grow"><b>${u.label}</b><input class="input input-sm" data-unit-name="${u.form}" value="${esc(name)}" aria-label="اسم الوحدة"></span></label>`;
+    }).join('');
+    $('#deptBuilder').hidden = false;
+    B.$$('#deptQuick [data-quick]').forEach((x) => x.classList.toggle('btn-primary', x === b));
+    $('#dbName').focus();
+  });
+  $('#dbCancel').addEventListener('click', () => { $('#deptBuilder').hidden = true; B.$$('#deptQuick [data-quick]').forEach((x) => x.classList.remove('btn-primary')); });
+  $('#dbAdd').addEventListener('click', (e) => {
+    B.run(e.target.closest('button'), async () => {
+      const name = $('#dbName').value.trim();
+      if (!name || !dbSpec) throw new Error('اكتب اسم العيادة');
+      const add = [{ id: name, label: name, form: 'clinic', specialty: dbSpec, icon: B.specIcon(dbSpec) }];
+      B.$$('#dbUnits input[type=checkbox]:checked').forEach((c) => {
+        const u = UNIT_TYPES.find((x) => x.form === c.value);
+        const label = ($(`[data-unit-name="${c.value}"]`).value || u.label).trim();
+        add.push({ id: label, label, form: u.form, specialty: dbSpec, icon: u.icon });
+      });
+      add.forEach((d) => { if (depts.some((x) => x.id === d.id || x.label === d.label)) throw new Error(`فيه قسم اسمه "${d.label}" — غيّر الاسم`); });
+      depts.push(...add);
+      await saveDepts(`اتضافت ${name}${add.length > 1 ? ' و' + (add.length - 1) + ' وحدة' : ''}`);
+      await seedServices(name, add[0]);
+      $('#deptBuilder').hidden = true; B.$$('#deptQuick [data-quick]').forEach((x) => x.classList.remove('btn-primary'));
+    });
   });
   $('#deptTable').addEventListener('click', (e) => {
     const mv = e.target.closest('[data-move]');
@@ -802,7 +860,7 @@
     if ($('#deptAll')) syncClinicPick();
   }
   const KIND = { autoref: 'أوتورف', tonometer: 'ضغط العين', lensmeter: 'لينسميتر', keratometer: 'كيراتوميتر', biometer: 'بيوميتر', oct: 'OCT', perimeter: 'مجال إبصار',
-    fundus: 'تصوير قاع', lab: 'تحاليل', ecg: 'رسم قلب', ultrasound: 'سونار', xray: 'أشعة', vitals: 'علامات حيوية', other: 'آخر' };
+    fundus: 'تصوير قاع', laser: 'ليزر', lab: 'تحاليل', ecg: 'رسم قلب', ultrasound: 'سونار', xray: 'أشعة', vitals: 'علامات حيوية', other: 'آخر' };
   const FMT = { text: 'نص', xml: 'XML', csv: 'CSV', hl7: 'HL7', astm: 'ASTM', dicom: 'DICOM', pdf: 'PDF', image: 'صورة', binary: 'Binary' };
   const CONN = { serial: 'كابل RS-232', usb: 'USB', network: 'شبكة', file: 'ملف' };
   // ---- device library (reference for every model) ----
@@ -1544,10 +1602,24 @@
     catch (e) { tenants = []; $('#tnMissing').hidden = false; }
     renderTenants();
   }
+  const isHome = (t) => Number(t.TenantID) === Number(me.HomeTenantID || 1);
   function renderTenants() {
-    $('#tnCount').textContent = tenants.length;
+    const clinics = tenants.filter((t) => !isHome(t));
+    $('#tnCount').textContent = clinics.length;
     const today = new Date().toISOString().slice(0, 10);
-    $('#tnList').innerHTML = tenants.length ? tenants.map((t) => {
+    // the owner's own space = system administration, not a client clinic (no licence / specialty)
+    const home = tenants.find(isHome);
+    const homeCard = home ? `<article class="tn-card tn-home ${Number(home.TenantID) === Number(me.TenantID) ? 'here' : ''}">
+        <div class="tn-top"><span class="tn-ic">${B.icon('shield')}</span>
+          <div class="grow"><b>إدارة المنظومة — ${esc(home.Name)}</b><div class="small muted">حسابك إنت كمالك ومطوّر البرنامج • مش عيادة عميل</div></div>
+          <span class="chip chip-ink">المالك</span></div>
+        <div class="tn-stats"><span><b>${clinics.length}</b>عيادة</span><span><b>${clinics.reduce((n, t) => n + (+t.Users || 0), 0)}</b>يوزر في العيادات</span>
+          <span><b>${clinics.reduce((n, t) => n + (+t.Patients || 0), 0)}</b>مريض في العيادات</span><span><b>${home.Patients || 0}</b>مريض تجريبي عندك</span></div>
+        <div class="tn-act">${Number(home.TenantID) === Number(me.TenantID) ? '' : `<button type="button" class="btn btn-primary btn-sm" data-tn-enter="${home.TenantID}">${B.icon('arrow-right')}رجوع للإدارة</button>`}
+          <button type="button" class="btn btn-sm" data-tn-newlink>${B.icon('paperclip')}لينك تسجيل دكتور جديد</button>
+          ${home.Patients ? `<button type="button" class="btn btn-sm btn-ghost danger-text" data-tn-reset="${home.TenantID}">${B.icon('refresh')}مسح المرضى التجريبيين</button>` : ''}</div>
+      </article>` : '';
+    $('#tnList').innerHTML = homeCard + (clinics.length ? clinics.map((t) => {
       const expired = t.ExpiresAt && t.ExpiresAt < today, here = Number(t.TenantID) === Number(me.TenantID);
       const specs = (t.AllowedSpecialties || []).map((k) => (SPEC[k] || {}).label || k).join('، ') || 'كل التخصصات';
       return `<article class="tn-card ${here ? 'here' : ''} ${t.IsActive === false || expired ? 'off' : ''}">
@@ -1560,9 +1632,9 @@
           <button type="button" class="btn btn-sm" data-tn-edit="${t.TenantID}">${B.icon('edit')}الترخيص</button>
           <button type="button" class="btn btn-sm" data-tn-link="${t.TenantID}">${B.icon('paperclip')}لينك التسجيل</button>
           <button type="button" class="btn btn-sm btn-ghost danger-text" data-tn-reset="${t.TenantID}">${B.icon('refresh')}تصفير المرضى</button>
-          ${Number(t.TenantID) === 1 || Number(t.TenantID) === Number(me.HomeTenantID) ? '' : `<button type="button" class="btn btn-sm btn-danger" data-tn-del="${t.TenantID}">${B.icon('trash')}مسح العيادة</button>`}</div>
+          <button type="button" class="btn btn-sm btn-danger" data-tn-del="${t.TenantID}">${B.icon('trash')}مسح العيادة</button></div>
       </article>`;
-    }).join('') : '<div class="small muted">لسه مفيش عيادات.</div>';
+    }).join('') : '<div class="small muted" style="padding:8px">لسه مفيش عيادات. ابعت "لينك تسجيل دكتور جديد"، أو اعمل عيادة من الفورم.</div>');
   }
   const resetTenant = () => { $('#tnForm').reset(); $('#tnId').value = ''; $('#tnFormTitle').textContent = 'عيادة جديدة'; $('#tnBrand').checked = true; $('#tnActive').checked = true; B.$$('#tnSpecs input').forEach((i) => (i.checked = false)); };
   if (me.IsSuperAdmin) {
@@ -1570,16 +1642,23 @@
     $('#tnList').addEventListener('click', async (e) => {
       const en = e.target.closest('[data-tn-enter]'), ed = e.target.closest('[data-tn-edit]'), ln = e.target.closest('[data-tn-link]');
       const rs = e.target.closest('[data-tn-reset]'), dl = e.target.closest('[data-tn-del]');
+      if (e.target.closest('[data-tn-newlink]')) {
+        const url = new URL('signup.html' + (C.clientId ? '?c=' + encodeURIComponent(C.clientId) : ''), location.href).href;
+        try { await navigator.clipboard.writeText(url); B.toast('اتنسخ لينك تسجيل دكتور جديد (كل دكتور بياخد عيادة لوحده): ' + url, 'success'); } catch (x) { B.toast(url, 'info'); }
+        return;
+      }
       if (rs || dl) {
         const t = tenants.find((x) => String(x.TenantID) === (rs || dl).dataset[rs ? 'tnReset' : 'tnDel']); if (!t) return;
         const what = rs ? `هيتمسح كل مرضى وكشوفات وفواتير وطوابير ومواعيد "${t.Name}" (${t.Patients || 0} مريض). اليوزرات والأسعار والإعدادات هتفضل.`
           : `هتتمسح عيادة "${t.Name}" بالكامل: مرضاها (${t.Patients || 0})، يوزراتها (${t.Users || 0})، أسعارها وإعداداتها.`;
         const typed = await B.prompt(`${what}\nالمسح نهائي ومفيش رجوع فيه. للتأكيد اكتب اسم العيادة بالظبط:`, { title: rs ? 'تصفير المرضى' : 'مسح العيادة', placeholder: t.Name, okText: rs ? 'صفّر' : 'امسح نهائي' });
         if (!typed) return;
-        if (typed.trim() !== String(t.Name).trim()) { B.toast('الاسم مش مطابق، ماتمسحش حاجة', 'warn'); return; }
+        // ة/ه، أ/إ/ا، ى/ي والمسافات مش بتفرق في التأكيد
+        const norm = (x) => String(x || '').replace(/[\u064B-\u0652\u0640]/g, '').replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي').replace(/\s+/g, ' ').trim();
+        if (norm(typed) !== norm(t.Name)) { B.toast(`الاسم مش مطابق. اكتب: ${t.Name}`, 'warn'); return; }
         B.run(rs || dl, async () => {
-          if (rs) await B.rpc('owner_reset_tenant_data', { p_tenant: t.TenantID, p_confirm: typed.trim() });
-          else await B.rpc('owner_delete_tenant', { p_tenant: t.TenantID, p_confirm: typed.trim() });
+          if (rs) await B.rpc('owner_reset_tenant_data', { p_tenant: t.TenantID, p_confirm: t.Name });
+          else await B.rpc('owner_delete_tenant', { p_tenant: t.TenantID, p_confirm: t.Name });
           await loadTenants();
           if (rs && Number(t.TenantID) === Number(me.TenantID)) setTimeout(() => location.reload(), 600);
         }, rs ? 'اتصفّرت بيانات المرضى' : 'اتمسحت العيادة');
