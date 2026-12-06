@@ -1,5 +1,5 @@
 /**
- * Begol Eye System — shared core (auth, shell, data helpers, UI kit).
+ * Begol Clinic System — shared core (auth, shell, data helpers, UI kit).
  * Loaded on every screen after config.js and supabase-js.
  */
 (function () {
@@ -335,7 +335,10 @@
     }
   }
   B.fillBrand = function (root) {
-    B.$$('[data-brand]', root).forEach((el) => { el.textContent = C[el.dataset.brand] || ''; });
+    B.$$('[data-brand]', root).forEach((el) => {
+      const k = el.dataset.brand;
+      el.textContent = C[k] || (k === 'clinicName' ? (el.dataset.brandEmpty || C.systemName) : '');
+    });
     B.$$('[data-brand-mark]', root).forEach((el) => { el.innerHTML = B.mark(el.dataset.brandMark || ''); });
     const t = document.title.split(' — ')[0];
     if (t && !document.title.includes(C.systemName)) document.title = `${t} — ${C.systemName}`;
@@ -744,7 +747,7 @@
     }
     return `<header class="lh">
       <div class="lh-brand">${C.printShowLogo !== false ? B.mark() : ''}
-        <div><div class="c-name">${B.esc(C.clinicName)}</div>${C.clinicNameEn ? `<div class="c-en">${B.esc(C.clinicNameEn)}</div>` : ''}
+        <div><div class="c-name">${B.esc((C.clinicName || C.systemName))}</div>${C.clinicNameEn ? `<div class="c-en">${B.esc(C.clinicNameEn)}</div>` : ''}
         ${C.printHeaderLine ? `<div class="c-line">${B.esc(C.printHeaderLine)}</div>` : ''}</div></div>
       <div class="lh-doc"><div class="doc-ar">${B.esc(titleAr || '')}</div><div class="doc-en">${B.esc(titleEn || '')}</div>${docMeta}</div>
     </header>`;
@@ -784,14 +787,14 @@
       ? `<div class="sign"><div class="doc-sig"><div class="line"></div>${doctorName ? `<b>${B.esc(B.drName(doctorName))}</b>` : '<b>التوقيع</b>'}<small>${B.esc(doctorTitle || 'توقيع الطبيب')}</small></div>
          <div class="stamp">ختم المركز</div></div>` : '';
     const contact = [C.address, C.phone].filter(Boolean).map(B.esc).join(' • ');
-    const foot = C.printPreprinted ? '' : `<div class="foot"><span>${B.esc(C.printFooter || contact || C.clinicName)}</span>
+    const foot = C.printPreprinted ? '' : `<div class="foot"><span>${B.esc(C.printFooter || contact || (C.clinicName || C.systemName))}</span>
       <span>طُبع بواسطة ${B.esc((B.user && B.user.FullName) || '')} • ${B.fmtDate(new Date())} <span class="ltr">${B.fmtTime(new Date())}</span></span></div>`;
     return `<div class="end">${sign}${foot}</div>`;
   };
   /** Header of a thermal ticket */
   B.ticketHead = function () {
     const logo = C.ticketShowLogo !== false && C.logo ? `<img src="${String(C.logo).replace(/"/g, '')}" style="width:42px;height:42px;object-fit:contain"><br>` : '';
-    return `<div class="t-head">${logo}<div style="font-weight:800;font-size:15px">${B.esc(C.clinicName)}</div><div>${B.fmtDateTime(new Date())}</div></div>`;
+    return `<div class="t-head">${logo}<div style="font-weight:800;font-size:15px">${B.esc((C.clinicName || C.systemName))}</div><div>${B.fmtDateTime(new Date())}</div></div>`;
   };
   B.ticketFoot = function (note) {
     const lines = [note, C.ticketFooter, C.phone].filter(Boolean).map(B.esc);
@@ -862,7 +865,7 @@
     }
     const doc = f.contentDocument;
     doc.open();
-    doc.write(`<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><title>${B.esc(opts.title || C.clinicName)}</title>
+    doc.write(`<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><title>${B.esc(opts.title || (C.clinicName || C.systemName))}</title>
       <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;600;700&display=swap">
       <style>${PRINT_CSS}${pageCss} .iris-mark .ring-1{fill:none;stroke:currentColor;stroke-width:2.4;opacity:.55}.iris-mark .ring-2{fill:none;stroke:currentColor;stroke-width:6}.iris-mark .pupil{fill:currentColor}.iris-mark .glint{fill:#fff}</style>
       </head><body class="${opts.ticket ? 'ticket' : ''}">${bodyHtml}</body></html>`);
@@ -1081,7 +1084,7 @@
     app.innerHTML = `
       <aside class="sidebar" aria-label="القائمة الرئيسية">
         <a class="brand" href="${B.homeFor(u)}">${B.mark()}
-          <span><span class="brand-name">${B.esc(C.systemName)}</span><br><span class="brand-sub">${B.esc(C.clinicName)}</span></span></a>
+          <span><span class="brand-name">${B.esc(C.systemName)}</span><br><span class="brand-sub">${B.esc(C.clinicName || 'نظام إدارة العيادات')}</span></span></a>
         <nav class="nav">${nav}</nav>
         <div class="sidebar-foot">
           <button class="btn btn-sm install-btn" data-install hidden>${B.icon('download')}تثبيت التطبيق على الجهاز</button>

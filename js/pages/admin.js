@@ -58,7 +58,7 @@
   (function hello() {
     const h = +new Date().toLocaleTimeString('en-GB', { timeZone: C.timeZone, hour: '2-digit', hour12: false });
     $('#admHello').textContent = `${h < 12 ? 'صباح الخير' : 'مساء الخير'}، ${(() => { const w = String(me.FullName || '').trim().split(/\s+/); return /^(د\.?|دكتور|د)$/.test(w[0]) ? 'د. ' + (w[1] || '') : w[0]; })()}`;
-    $('#admDate').textContent = `${new Date().toLocaleDateString('ar-EG-u-nu-latn', { timeZone: C.timeZone, weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })} • ${C.clinicName}`;
+    $('#admDate').textContent = `${new Date().toLocaleDateString('ar-EG-u-nu-latn', { timeZone: C.timeZone, weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })} • ${(C.clinicName || C.systemName)}`;
   })();
 
 
@@ -1365,7 +1365,7 @@
         if (old) old.outerHTML = B.mark();
       });
       B.$$('.brand-name').forEach((el) => (el.textContent = C.systemName));
-      B.$$('.brand-sub').forEach((el) => (el.textContent = C.clinicName));
+      B.$$('.brand-sub').forEach((el) => (el.textContent = C.clinicName || 'نظام إدارة العيادات'));
     }, 'تم حفظ هوية المركز — ستظهر في كل الشاشات');
   });
 
@@ -1419,7 +1419,7 @@
   function waApproved(r) {
     let m = String(r.Phone || '').replace(/\D/g, ''); if (m.startsWith('0')) m = '2' + m;
     if (m.length < 11) return null;
-    const msg = `أهلاً ${r.FullName}،\nتم تفعيل حسابك على ${C.clinicName}.\nادخل من: ${new URL('index.html' + (C.clientId ? '?c=' + encodeURIComponent(C.clientId) : ''), location.href).href}\nاسم الدخول: ${r.Username}`;
+    const msg = `أهلاً ${r.FullName}،\nتم تفعيل حسابك على ${(C.clinicName || C.systemName)}.\nادخل من: ${new URL('index.html' + (C.clientId ? '?c=' + encodeURIComponent(C.clientId) : ''), location.href).href}\nاسم الدخول: ${r.Username}`;
     return `https://wa.me/${m}?text=${encodeURIComponent(msg)}`;
   }
   $('#suList').addEventListener('click', async (e) => {
@@ -1453,6 +1453,14 @@
       B.toast('فيه طلب تسجيل جديد مستني موافقتك', 'info'); loadSignups();
     }).subscribe();
   } catch (e) { /* realtime off */ }
+
+  // First run: no center name yet → ask the owner to write it
+  const checkName = () => { $('#nameMissing').hidden = !me.IsSuperAdmin || !!String(C.clinicName || '').trim(); };
+  checkName(); document.addEventListener('begol:settings', checkName);
+  $('#nameMissingGo').addEventListener('click', () => {
+    switchTab('brand');
+    setTimeout(() => { const f = $('#bClinic'); if (f) { f.scrollIntoView({ behavior: 'smooth', block: 'center' }); f.focus(); } }, 150);
+  });
 
   const initial = location.hash.slice(1);
   const tabs = ['signups', 'monitor', 'patients', 'depts', 'catalog', 'rooms', 'services', 'meds', 'users', 'insurance', 'merge', 'reports', 'audit'].concat(me.IsSuperAdmin ? ['brand'] : []);

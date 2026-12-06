@@ -1055,3 +1055,4 @@ h1, h2, h3, .panel-title, .page-title { font-weight: 700; letter-spacing: -.005e
 .su-foot { display: flex; justify-content: space-between; gap: 8px; padding: 10px 16px; background: var(--panel-2); border-top: 1px solid var(--line); }
 .badge-hot { background: #D64545 !important; color: #fff !important; }
 .profile-peek { margin-top: 12px; }
+.setup-name { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 14px; }

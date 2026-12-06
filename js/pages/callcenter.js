@@ -310,7 +310,7 @@
   function waLink(a) {
     let m = String(a.Mobile || '').replace(/\D/g, '');
     if (m.startsWith('0')) m = '2' + m;
-    const msg = `مرحباً ${a.PatientName || ''}،\nنؤكد حجزك في ${C.clinicName}\nيوم ${B.fmtDate($('#callDate').value)} الساعة ${B.fmtSlot(a.TimeSlot || '00:00')}${a.DoctorName ? '\nمع د. ' + a.DoctorName : ''}\nبرجاء الحضور قبل الميعاد بـ 15 دقيقة.${C.phone ? '\nللاستفسار: ' + C.phone : ''}`;
+    const msg = `مرحباً ${a.PatientName || ''}،\nنؤكد حجزك في ${(C.clinicName || C.systemName)}\nيوم ${B.fmtDate($('#callDate').value)} الساعة ${B.fmtSlot(a.TimeSlot || '00:00')}${a.DoctorName ? '\nمع د. ' + a.DoctorName : ''}\nبرجاء الحضور قبل الميعاد بـ 15 دقيقة.${C.phone ? '\nللاستفسار: ' + C.phone : ''}`;
     return m.length >= 11 ? `https://wa.me/${m}?text=${encodeURIComponent(msg)}` : null;
   }
 

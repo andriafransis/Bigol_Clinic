@@ -23,6 +23,10 @@
 <body>
 <main class="page">
   <!-- Control-room hero -->
+  <div class="callout warn setup-name" id="nameMissing" hidden>
+    <div><b>اكتب اسم العيادة أو المركز.</b> البرنامج لسه من غير اسم، فبيظهر "بيجول" في الشاشات والورق المطبوع وعلى الموبايل.</div>
+    <button type="button" class="btn btn-primary btn-sm" id="nameMissingGo">اكتب الاسم دلوقتي</button>
+  </div>
   <section class="adm-hero">
     <div class="adm-hero-top">
       <div>
@@ -491,7 +495,7 @@
         <div class="panel-body grid g-2">
           <div class="field"><label for="bClinic">اسم المركز<span class="req">*</span></label><input class="input" id="bClinic" required></div>
           <div class="field"><label for="bClinicEn">الاسم بالإنجليزي</label><input class="input ltr" id="bClinicEn"></div>
-          <div class="field"><label for="bAppName">اسم الأيقونة على الموبايل</label><input class="input" id="bAppName" maxlength="20" placeholder="مثال: حبشي للعيون">
+          <div class="field"><label for="bAppName">اسم الأيقونة على الموبايل</label><input class="input" id="bAppName" maxlength="20" placeholder="مثال: عيادة د. أحمد">
             <div class="small muted">قصير (لحد 12 حرف أحسن). لو سبته فاضي هياخد أول كلمات من اسم المركز. الموبايلات اللي متثبت عليها البرنامج قبل كده محتاجة تشيله وتثبته تاني عشان الاسم الجديد يظهر.</div></div>
           <div class="field"><label for="bSystem">اسم النظام<span class="req">*</span></label><input class="input" id="bSystem" required></div>
           <div class="field"><label for="bSystemEn">اسم النظام بالإنجليزي</label><input class="input ltr" id="bSystemEn"></div>

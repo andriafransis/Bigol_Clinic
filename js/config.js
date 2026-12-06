@@ -1,5 +1,5 @@
 /**
- * Begol Eye System — public configuration.
+ * Begol Clinic System — public configuration.
  *
  * The key below is Supabase's *publishable* key: it is meant to be public.
  * Data is protected by Row Level Security in the database
@@ -12,10 +12,11 @@ window.BEGOL_CONFIG = {
 
   // ---- Defaults only. The system owner changes all of these from
   // ---- الإدارة ← هوية المركز (saved in the AppSettings table).
-  clinicName: 'مركز حبشي التخصصي للعيون',
-  clinicNameEn: 'Habashy Eye Center',
+  // empty on purpose: every center writes its own name from الإدارة ← هوية المركز
+  clinicName: '',
+  clinicNameEn: '',
   systemName: 'بيجول',
-  systemNameEn: 'Begol Eye System',
+  systemNameEn: 'Begol Clinic System',
   developer: 'آندي (Andy)',
   phone: '',
   address: '',
@@ -72,12 +73,9 @@ window.BEGOL_CONFIG = {
   departments: [
     // form: clinic (كشف) | scans (فحوصات / تقارير) | laser (جلسات) | surgery (عمليات)
     // specialty: which exam chart the doctor gets (see js/specialties.js)
-    { id: 'عيادة الكشف',   label: 'عيادة الكشف',          icon: 'stethoscope', form: 'clinic',  specialty: 'eye' },
-    { id: 'وحدة الفحوصات', label: 'الفحوصات والأشعة',     icon: 'scan',        form: 'scans',   specialty: 'eye' },
-    { id: 'وحدة الليزر',   label: 'الليزر والشبكية',      icon: 'zap',         form: 'laser',   specialty: 'eye' },
-    { id: 'وحدة العمليات', label: 'العمليات الجراحية',    icon: 'scalpel',     form: 'surgery', specialty: 'eye' }
-  ]
-};
+    // Starts with one general clinic; each center sets its own clinics from الإدارة ← الأقسام والتخصصات
+    { id: 'العيادة', label: 'العيادة', icon: 'stethoscope', form: 'clinic', specialty: 'general' }
+  ]};
 
 /** Booking slots derived from slotStart / slotEnd / slotStep. */
 window.BEGOL_SLOTS = function (c) {

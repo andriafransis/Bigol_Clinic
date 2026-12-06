@@ -6,7 +6,7 @@
  * - Supabase API / auth / storage requests are NEVER cached (patient data stays on the server).
  * Bump VERSION on every release that changes the app shell.
  */
-const VERSION = 'begol-v3.7.0';
+const VERSION = 'begol-v3.7.2';
 const SHELL = [
   './', './index.html', './reception.html', './doctor.html', './dilation.html', './callcenter.html', './queue.html', './admin.html', './kiosk.html',
   './css/app.css', './js/config.js', './js/core.js', './js/lists.js',

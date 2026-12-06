@@ -6,7 +6,7 @@
   const $ = B.$, esc = B.esc;
 
   $('#tvIris').innerHTML = B.mark();
-  $('#tvClinic').textContent = C.clinicName;
+  $('#tvClinic').textContent = (C.clinicName || C.systemName);
   $('#btnBack').href = B.homeFor(me);
 
   const REPEAT = Math.min(3, Math.max(1, +C.tvRepeat || 2));
@@ -196,7 +196,7 @@
           <div class="tv-prev-list">${calls.slice(1, 7).map((c) => `<div class="tv-prev-item"><b>${esc(c.code)}</b><span>${esc(c.place)}</span></div>`).join('')}</div></div>` : ''}`;
     } else {
       $('#tvNow').innerHTML = `<div class="tv-welcome"><span class="tv-welcome-mark">${B.mark()}</span>
-        <div class="tv-now-name">أهلاً بكم في ${esc(C.clinicName)}</div>
+        <div class="tv-now-name">أهلاً بكم في ${esc((C.clinicName || C.systemName))}</div>
         <div class="muted" style="font-size:24px">احتفظ بتذكرتك، وسيظهر رقمك هنا مع نداء صوتي.</div></div>`;
     }
 
