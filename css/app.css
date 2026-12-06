@@ -1077,3 +1077,6 @@ body.not-owner [data-edit-cat], body.not-owner [data-edit-lib] { display: none; 
 .tn-act { display: flex; gap: 6px; flex-wrap: wrap; }
 .chip-pick { display: flex; flex-wrap: wrap; gap: 6px; }
 .su-mode { display: grid; gap: 6px; padding: 10px 12px; border-radius: 10px; background: var(--iris-50); }
+.seg.seg-sub { background: transparent; padding: 0; gap: 6px; flex-wrap: wrap; }
+.seg.seg-sub button { border: 1px solid var(--line); background: var(--panel); border-radius: 999px; padding: 6px 14px; font-size: 13.5px; }
+.seg.seg-sub button.active { background: var(--ink); color: #fff; border-color: var(--ink); }

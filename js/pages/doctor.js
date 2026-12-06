@@ -34,17 +34,33 @@
   // Department tabs
   // ------------------------------------------------------------------
   if (!B.activeDepts().some((d) => d.id === state.dept)) state.dept = (B.activeDepts()[0] || {}).id;
-  $('#deptTabs').innerHTML = B.activeDepts().map((d) =>
-    `<button type="button" data-dept="${esc(d.id)}" class="${d.id === state.dept ? 'active' : ''}">${B.icon(d.icon)}${esc(d.label)} <span class="count" data-dept-count="${esc(d.id)}">0</span></button>`).join('');
-  $('#deptTabs').addEventListener('click', (e) => {
-    const b = e.target.closest('[data-dept]');
-    if (!b) return;
+  // Clinic tabs on top (العيون، الباطنة، الجراحة…); the eye units (كشف / فحوصات / ليزر / عمليات) are a second row under العيون
+  const GROUPS = B.deptGroups();
+  function renderDeptTabs() {
+    const g = B.deptGroupOf(state.dept, GROUPS) || GROUPS[0];
+    $('#deptTabs').hidden = GROUPS.length < 2;
+    $('#deptTabs').innerHTML = GROUPS.map((x) =>
+      `<button type="button" data-group="${esc(x.key)}" class="${x === g ? 'active' : ''}">${B.icon(x.icon)}${esc(x.label)} <span class="count" data-group-count="${esc(x.key)}">0</span></button>`).join('');
+    $('#deptSub').hidden = !g || g.depts.length < 2;
+    $('#deptSub').innerHTML = g && g.depts.length > 1 ? g.depts.map((d) =>
+      `<button type="button" data-dept="${esc(d.id)}" class="${d.id === state.dept ? 'active' : ''}">${B.icon(d.icon)}${esc(d.label)} <span class="count" data-dept-count="${esc(d.id)}">0</span></button>`).join('') : '';
+  }
+  function switchDept(id) {
+    if (id === state.dept) return;
     if (state.sel && !confirmLeave()) return;
-    state.dept = b.dataset.dept;
+    state.dept = id;
     localStorage.setItem('begol-dept', state.dept);
-    B.$$('#deptTabs button').forEach((x) => x.classList.toggle('active', x === b));
+    renderDeptTabs();
     clearSelection();
     loadQueue();
+  }
+  renderDeptTabs();
+  $('#deptTabs').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-group]'); if (!b) return;
+    const g = GROUPS.find((x) => x.key === b.dataset.group); if (g) switchDept(g.depts[0].id);
+  });
+  $('#deptSub').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-dept]'); if (b) switchDept(b.dataset.dept);
   });
 
   // Refraction inputs
@@ -65,9 +81,14 @@
     await B.attachPatients(rows);
     const f = $('#cmbDocFilter').value;
     const mineAll = rows.filter((r) => !f || !r.DoctorName || r.DoctorName === f);
+    const waitingIn = (id) => mineAll.filter((r) => r.Department === id && r.Status !== 'Finished').length;
     C.departments.forEach((d) => {
       const el = document.querySelector(`[data-dept-count="${CSS.escape(d.id)}"]`);
-      if (el) el.textContent = mineAll.filter((r) => r.Department === d.id && r.Status !== 'Finished').length;
+      if (el) el.textContent = waitingIn(d.id);
+    });
+    GROUPS.forEach((g) => {
+      const el = document.querySelector(`[data-group-count="${CSS.escape(g.key)}"]`);
+      if (el) el.textContent = g.depts.reduce((n, d) => n + waitingIn(d.id), 0);
     });
     const visible = mineAll.filter((r) => r.Department === state.dept);
     state.rows = visible.filter((r) => r.Status !== 'Finished');

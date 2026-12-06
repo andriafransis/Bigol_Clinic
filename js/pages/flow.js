@@ -37,10 +37,16 @@
     render();
   }
 
+  // tabs are clinics (العيون = كشف + فحوصات + ليزر + عمليات، الباطنة، الجراحة…)
+  const GROUPS = B.deptGroups();
+  const groupIds = (k) => { const g = GROUPS.find((x) => x.key === k); return g ? g.depts.map((d) => d.id) : null; };
   function render() {
     const term = $('#flSearch').value.trim();
     const doc = $('#flDoctor').value;
-    const inDept = rows.filter((r) => !dept || r.Department === dept);
+    if (dept && !groupIds(dept)) dept = '';
+    if (GROUPS.length === 1) dept = GROUPS[0].key;
+    const ids = dept ? groupIds(dept) : null;
+    const inDept = rows.filter((r) => !ids || ids.includes(r.Department));
     const list = inDept.filter((r) => (!doc || r.DoctorName === doc)
       && (!term || String(r.QueueNumber) === term || String(r.patient.FullName).includes(term) || String(r.PatientID) === term));
 
@@ -56,12 +62,10 @@
       + kpi(rows.filter((r) => r.Status === 'Finished').length, 'خلصوا النهارده');
 
     // Department tabs
-    const myDepts = B.activeDepts();
-    if (dept && !myDepts.some((d) => d.id === dept)) dept = '';
-    if (myDepts.length === 1) dept = myDepts[0].id;
-    $('#flDepts').hidden = myDepts.length < 2;
-    $('#flDepts').innerHTML = [['', 'كل الأقسام'], ...myDepts.map((d) => [d.id, d.label])].map(([id, l]) => {
-      const n = rows.filter((r) => (!id || r.Department === id) && r.Status !== 'Finished').length;
+    $('#flDepts').hidden = GROUPS.length < 2;
+    $('#flDepts').innerHTML = [['', 'كل الأقسام'], ...GROUPS.map((g) => [g.key, g.label])].map(([id, l]) => {
+      const gi = id ? groupIds(id) : null;
+      const n = rows.filter((r) => (!gi || gi.includes(r.Department)) && r.Status !== 'Finished').length;
       return `<button type="button" data-dept="${esc(id)}" class="${dept === id ? 'active' : ''}">${esc(l)} <span class="count">${n}</span></button>`;
     }).join('');
 
@@ -72,7 +76,7 @@
     by.arrival = (dept || doc || term) ? [] : arrivals;
 
     // eye-only stages (dilation) appear only where an eye clinic is in view
-    const eyeInView = dept ? B.isEyeDept(dept) : B.activeDepts().some((d) => (d.specialty || 'eye') === 'eye');
+    const eyeInView = ids ? ids.some((id) => B.isEyeDept(id)) : B.activeDepts().some((d) => (d.specialty || 'eye') === 'eye');
     const stages = STAGES.filter((s) => eyeInView || (s.id !== 'dilation' && s.id !== 'ready'));
     if (!eyeInView) { by.waiting.push(...by.dilation, ...by.ready); }
     $('#flBoard').style.setProperty('--cols', stages.length);
@@ -105,7 +109,7 @@
         ${done ? '' : timer(r.ArrivedTime)}
       </div>
       <div class="flow-card-meta">
-        ${dept ? '' : `<span class="chip">${esc(dLabel)}</span>`}
+        ${dept && (groupIds(dept) || []).length < 2 ? '' : `<span class="chip">${esc(dLabel)}</span>`}
         ${r.DoctorName ? `<span class="chip chip-iris">د. ${esc(r.DoctorName)}</span>` : '<span class="chip">بدون طبيب</span>'}
         ${r.EyeSide && r.EyeSide !== 'عام' ? `<span class="chip">${esc(r.EyeSide)}</span>` : ''}
       </div>

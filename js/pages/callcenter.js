@@ -51,7 +51,15 @@
       doctors.map((d) => `<option value="${esc(d.FullName)}" ${d.FullName === cur ? 'selected' : ''}>د. ${esc(d.FullName)}${d.Title ? ' — ' + esc(d.Title) : ''}</option>`).join('');
   }
   // Clinic tabs: one per clinic this user may see; hidden when there is only one
-  const ccDepts = B.activeDepts().filter((d) => d.form !== 'surgery');
+  // one tab per clinic: eye scans / laser / surgery units stay under العيون (booked from its clinic)
+  const ccGroups = B.deptGroups();
+  const ccDepts = (() => {
+    const clinics = B.activeDepts().filter((d) => d.form === 'clinic');
+    return (clinics.length ? clinics : B.activeDepts().filter((d) => d.form !== 'surgery')).map((d) => {
+      const g = B.deptGroupOf(d.id, ccGroups);
+      return g && g.depts.length > 1 ? { ...d, label: g.label, icon: g.icon } : d;
+    });
+  })();
   function renderClinicTabs() {
     const bar = $('#ccClinics');
     bar.hidden = ccDepts.length < 2;

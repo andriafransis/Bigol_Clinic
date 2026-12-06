@@ -274,6 +274,28 @@
     const mine = B.user && !B.user.IsAdmin ? String(B.user.AllowedDepts || '').split(',').map((x) => x.trim()).filter(Boolean) : [];
     return mine.length ? list.filter((d) => mine.includes(d.id)) : list;
   };
+  /** Departments grouped by clinic: units of the same specialty (eye: كشف / فحوصات / ليزر / عمليات)
+      sit under one clinic tab; every other clinic is its own tab. */
+  const GROUP_LABEL = { eye: 'العيون', general: 'ممارس عام', internal: 'الباطنة', surgery: 'الجراحة', dental: 'الأسنان', derma: 'الجلدية',
+    obgyn: 'النساء والتوليد', peds: 'الأطفال', ent: 'الأنف والأذن', cardio: 'القلب', ortho: 'العظام', uro: 'المسالك', endocrine: 'الغدد والسكر' };
+  B.deptGroups = function (list) {
+    list = list || B.activeDepts();
+    const bySpec = {};
+    list.forEach((d) => { const k = d.specialty || 'eye'; (bySpec[k] = bySpec[k] || []).push(d); });
+    const out = [], seen = new Set();
+    list.forEach((d) => {
+      const k = d.specialty || 'eye', same = bySpec[k];
+      // group only when the specialty has units beyond a plain clinic (e.g. eye scans / laser / surgery)
+      const grouped = same.length > 1 && same.some((x) => x.form !== 'clinic');
+      if (!grouped) { out.push({ key: 'd:' + d.id, label: d.label, icon: d.icon, depts: [d] }); return; }
+      if (seen.has(k)) return;
+      seen.add(k);
+      const spec = (window.BEGOL_SPECIALTIES || {})[k];
+      out.push({ key: 's:' + k, label: GROUP_LABEL[k] || (spec ? 'عيادة ' + spec.label.split(' / ')[0] : 'العيادة'), icon: B.specIcon(k), depts: same });
+    });
+    return out;
+  };
+  B.deptGroupOf = (id, groups) => (groups || B.deptGroups()).find((g) => g.depts.some((d) => d.id === id));
   /** Every working department, whoever is logged in (for admin screens) */
   B.allDepts = () => C.departments.filter((d) => !d.hidden);
   /** Side choices for a department: eye departments → OD / OS / OU, others → right / left / both / n.a. */
