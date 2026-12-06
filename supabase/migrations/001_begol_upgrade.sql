@@ -330,6 +330,8 @@ as $$
 $$;
 
 -- Doctors list for reception / call center
+-- (008 adds a column to it, so drop first: running 001 again after 008 must not fail; run 008 again afterwards)
+drop function if exists public.list_doctors();
 create or replace function public.list_doctors()
 returns table ("UserID" bigint, "FullName" varchar, "Title" text, "RoleName" varchar, "DoctorScope" varchar)
 language sql stable security definer set search_path = public
