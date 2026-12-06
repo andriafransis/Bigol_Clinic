@@ -584,8 +584,13 @@
         <div class="panel-body grid g-2">
           <div class="field"><label for="bClinic">اسم المركز<span class="req">*</span></label><input class="input" id="bClinic" required></div>
           <div class="field"><label for="bClinicEn">الاسم بالإنجليزي</label><input class="input ltr" id="bClinicEn"></div>
-          <div class="field"><label for="bAppName">اسم الأيقونة على الموبايل</label><input class="input" id="bAppName" maxlength="20" placeholder="مثال: عيادة د. أحمد">
-            <div class="small muted">قصير (لحد 12 حرف أحسن). لو سبته فاضي هياخد أول كلمات من اسم المركز. الموبايلات اللي متثبت عليها البرنامج قبل كده محتاجة تشيله وتثبته تاني عشان الاسم الجديد يظهر.</div></div>
+          <div class="field" id="iconLabelBox"><label for="bIconLabel">اللي يتكتب تحت أيقونة البرنامج على الموبايل</label>
+            <select class="select" id="bIconLabel"><option value="clinic">اسم كل عيادة (عيادة ندى، عيادة حنا…)</option><option value="system">اسم المنظومة في كل العيادات</option></select>
+            <div class="small muted">الموبايل بيكتب سطر واحد قصير تحت الأيقونة (حوالي 12 حرف). ده لكل العيادات، وإنت بس اللي تغيّره.</div></div>
+          <div class="field"><label for="bAppName">اسم المنظومة تحت الأيقونة</label><input class="input" id="bAppName" maxlength="20" placeholder="مثال: Ava Bigol">
+            <div class="small muted">بيستخدم لما تختار "اسم المنظومة". لو فاضي هياخد اسم النظام.</div></div>
+          <div class="field"><label for="bClinicShort">اسم العيادة تحت الأيقونة (قصير)</label><input class="input" id="bClinicShort" maxlength="16" placeholder="مثال: عيادة ندى">
+            <div class="small muted">لو فاضي هياخد أول كلمات من اسم العيادة. الموبايلات اللي متثبت عليها البرنامج محتاجة تشيله وتثبته تاني عشان الاسم الجديد يظهر.</div></div>
           <div class="field"><label for="bSystem">اسم النظام<span class="req">*</span></label><input class="input" id="bSystem" required></div>
           <div class="field"><label for="bSystemEn">اسم النظام بالإنجليزي</label><input class="input ltr" id="bSystemEn"></div>
           <div class="field"><label for="bPhone">التليفون (يظهر في المطبوعات والتذكرة)</label><input class="input ltr" id="bPhone"></div>

@@ -254,7 +254,7 @@
   // Center identity (white-label). Defaults live in config.js; the owner
   // edits them from الإدارة ← هوية المركز (table AppSettings).
   // ------------------------------------------------------------------
-  const BRAND_KEYS = ['systemLogo', 'systemMark', 'loginScene', 'clinicName', 'clinicNameEn', 'systemName', 'systemNameEn', 'developer', 'phone', 'address',
+  const BRAND_KEYS = ['iconLabel', 'clinicShortName', 'systemLogo', 'systemMark', 'loginScene', 'clinicName', 'clinicNameEn', 'systemName', 'systemNameEn', 'developer', 'phone', 'address',
     'ticketFooter', 'logo', 'primaryColor', 'sidebarColor', 'currency', 'slotStart', 'slotEnd', 'slotStep', 'counters',
     'dilationMinutes', 'deptLabels', 'theme', 'tvRepeat', 'tvVoice', 'tvTicker', 'tvRate', 'tvPitch', 'tvChime', 'tvCounterText', 'tvClinicText', 'tvShowNames', 'kioskButtons', 'customSpecialties',
     'printPaper', 'printShowLogo', 'printHeaderLine', 'printFooter', 'printSignature', 'printPreprinted', 'printTopSpace',
@@ -405,7 +405,14 @@
   };
 
   /** Name shown under the icon on phones / desktops */
-  B.appName = () => String(C.appName || '').trim() || String(C.clinicName || C.systemName || 'بيجول').trim().split(/\s+/).slice(0, 3).join(' ');
+  /* Name under the phone icon (one short line). The owner chooses: the clinic's name (default) or the system's name. */
+  B.appName = () => {
+    const sys = String(C.appName || C.systemName || 'بيجول').trim();
+    if (C.iconLabel === 'system') return sys;
+    const own = String(C.clinicShortName || '').trim();
+    if (own) return own;
+    return C.clinicName ? String(C.clinicName).trim().split(/\s+/).slice(0, 3).join(' ') : sys;
+  };
   /**
    * The installed app takes the centre's own name and colours: the web app manifest
    * is built from the settings (Android / Chrome / Edge) and the iPhone title is set too.
@@ -464,7 +471,7 @@
   };
   const settingsKey = () => C.store('begol-settings') + (B.tenantId() > 1 ? ':t' + B.tenantId() : '');
   B.settingsKey = settingsKey;
-  const OWNER_KEYS = ['systemLogo', 'systemMark', 'loginScene', 'systemName', 'systemNameEn', 'appName', 'developer', 'appIcon192', 'appIcon512', 'appIconMaskable', 'appIcon180', 'appIconBg', 'appIconZoom'];
+  const OWNER_KEYS = ['iconLabel', 'systemLogo', 'systemMark', 'loginScene', 'systemName', 'systemNameEn', 'appName', 'developer', 'appIcon192', 'appIcon512', 'appIconMaskable', 'appIcon180', 'appIconBg', 'appIconZoom'];
   B.OWNER_KEYS = OWNER_KEYS;
   B.loadSettings = async function () {
     try {

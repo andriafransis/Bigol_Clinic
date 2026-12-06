@@ -1251,7 +1251,9 @@
   }
   const loadImg = (src) => new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = src; });
   async function renderIcon() {
-    $('#icoName').textContent = ($('#bAppName').value.trim() || B.appName());
+    const v = (id) => ($('#' + id) ? $('#' + id).value.trim() : '');
+    $('#icoName').textContent = v('bIconLabel') === 'system' ? (v('bAppName') || v('bSystem') || B.appName())
+      : (v('bClinicShort') || v('bClinic').split(/\s+/).slice(0, 3).join(' ') || B.appName());
     $('#icoZoomVal').textContent = $('#icoZoom').value + '%';
     if (!icoSrc) {
       $('#icoPreview').innerHTML = icoUrls && icoUrls.i192 ? `<img src="${icoUrls.i192}" alt="">` : '<img src="assets/icons/icon-192.png" alt="">';
@@ -1289,7 +1291,8 @@
   $('#icoReset').addEventListener('click', () => { icoSrc = null; icoUrls = null; icoDirty = true; renderIcon(); });
   $('#icoBgWhite').addEventListener('click', () => { $('#icoBg').value = '#ffffff'; if (icoSrc) icoDirty = true; renderIcon(); });
   ['icoBg', 'icoZoom'].forEach((id) => $('#' + id).addEventListener('input', () => { if (icoSrc) icoDirty = true; renderIcon(); }));
-  $('#bAppName').addEventListener('input', renderIcon);
+  ['bAppName', 'bIconLabel', 'bClinicShort', 'bClinic', 'bSystem'].forEach((id) => $('#' + id).addEventListener('input', renderIcon));
+  $('#bIconLabel').addEventListener('change', renderIcon);
   function renderCounterList() {
     $('#bCounterList').innerHTML = counterList.length ? counterList.map((n, i) => `<span class="chip" style="font-size:14px;padding:6px 12px">${esc(n)}
       <button type="button" class="btn-icon" data-del-counter="${i}" aria-label="حذف ${esc(n)}" style="width:22px;height:22px;min-height:0">${B.icon('x')}</button></span>`).join('')
@@ -1304,7 +1307,7 @@
   }
   function fillBrandForm(c) {
     const set = (id, v) => ($('#' + id).value = v ?? '');
-    set('bClinic', c.clinicName); set('bClinicEn', c.clinicNameEn); set('bAppName', c.appName); set('bSystem', c.systemName); set('bSystemEn', c.systemNameEn);
+    set('bClinic', c.clinicName); set('bClinicEn', c.clinicNameEn); set('bAppName', c.appName); set('bIconLabel', c.iconLabel === 'system' ? 'system' : 'clinic'); set('bClinicShort', c.clinicShortName); set('bSystem', c.systemName); set('bSystemEn', c.systemNameEn);
     set('bPhone', c.phone); set('bAddress', c.address); set('bFooter', c.ticketFooter); set('bDev', c.developer);
     set('bPrimary', c.primaryColor); set('bPrimaryHex', c.primaryColor); set('bSidebar', c.sidebarColor); set('bSidebarHex', c.sidebarColor);
     set('bSlotStart', c.slotStart); set('bSlotEnd', c.slotEnd); set('bSlotStep', c.slotStep); set('bCurrency', c.currency);
@@ -1339,7 +1342,7 @@
     if (!v('bClinic') || !v('bSystem')) throw new Error('اسم المركز واسم النظام مطلوبان');
     const hex = (x, d) => (/^#[0-9a-f]{6}$/i.test(x) ? x : d);
     return {
-      clinicName: v('bClinic'), clinicNameEn: v('bClinicEn'), appName: v('bAppName'), systemName: v('bSystem'), systemNameEn: v('bSystemEn'),
+      clinicName: v('bClinic'), clinicNameEn: v('bClinicEn'), appName: v('bAppName'), iconLabel: v('bIconLabel') === 'system' ? 'system' : 'clinic', clinicShortName: v('bClinicShort'), systemName: v('bSystem'), systemNameEn: v('bSystemEn'),
       systemLogo: sysLogo, systemMark: sysMark, loginScene: sysScene,
       phone: v('bPhone'), address: v('bAddress'), ticketFooter: v('bFooter'), developer: v('bDev'), logo: brandLogo,
       primaryColor: hex(v('bPrimaryHex'), B.DEFAULTS.primaryColor), sidebarColor: hex(v('bSidebarHex'), B.DEFAULTS.sidebarColor),
@@ -1780,6 +1783,7 @@
   if (CAN_BRAND) { $('#tabBrand').hidden = false; initBrand(); }
   // the system name and the phone app's name / icon belong to the owner only
   if (CAN_BRAND && !me.IsSuperAdmin) {
+    $('#iconLabelBox').hidden = true;
     ['bAppName', 'bSystem', 'bSystemEn', 'bDev'].forEach((id) => {
       const f = $('#' + id); if (!f) return;
       f.readOnly = true; f.classList.add('locked');
