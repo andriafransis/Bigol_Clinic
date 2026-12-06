@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>طلب حساب جديد — بيجول</title>
+  <meta name="description" content="نظام بيجول لإدارة مركز حبشي التخصصي للعيون">
+  <meta name="theme-color" content="#0B2239">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="assets/icons/favicon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="assets/icons/apple-touch-180.png">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Readex+Pro:wght@400;500;600;700&display=swap">
+  <link rel="stylesheet" href="css/app.css">
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js" defer></script>
+  <script src="js/config.js" defer></script>
+  <script src="js/core.js" defer></script>
+  <script src="js/specialties.js" defer></script>
+  <script src="js/pages/signup.js" defer></script>
+</head>
+<body>
+  <div class="login">
+    <section class="login-art" aria-hidden="true">
+      <svg class="big-iris" viewBox="0 0 720 720" fill="none" stroke="currentColor">
+        <circle class="ring-draw" cx="360" cy="360" r="340" stroke-width="1.5" opacity=".35"/>
+        <circle class="ring-draw d2" cx="360" cy="360" r="250" stroke-width="2" opacity=".55"/>
+        <circle class="ring-draw d3" cx="360" cy="360" r="160" stroke-width="40" opacity=".9"/>
+        <circle cx="360" cy="360" r="82" fill="currentColor" stroke="none" opacity=".95"/>
+        <circle cx="392" cy="326" r="20" fill="#0B2239" stroke="none"/>
+      </svg>
+      <div class="row" style="position:relative;gap:12px">
+        <span data-brand-mark style="width:40px;height:40px;color:#5FD0D6;display:block"></span>
+        <div><div style="font-weight:700;font-size:18px" data-brand="systemName">بيجول</div><div style="color:#8FA6BA;font-size:13px" data-brand="systemNameEn">Begol Eye System</div></div>
+      </div>
+      <div style="position:relative">
+        <h1 data-brand="clinicName">مركز حبشي التخصصي للعيون</h1>
+        <p>الاستقبال والعيادة والقطرات والكول سنتر في نظام واحد، من الكمبيوتر أو الموبايل.</p>
+      </div>
+    </section>
+
+    <section class="login-panel">
+      <div class="login-card" style="max-width:520px">
+        <div class="brand">
+          <span data-brand-mark style="width:44px;height:44px;display:block"></span>
+          <span><span class="brand-name" data-brand="systemName">بيجول</span><br><span class="brand-sub" data-brand="clinicName">مركز حبشي التخصصي للعيون</span></span>
+        </div>
+        <h2>طلب حساب جديد</h2>
+        <p class="muted" style="margin-bottom:18px">اكتب بياناتك، والإدارة هتراجعها وتفعّل حسابك على العيادة بتاعتك. بعد الموافقة تدخل بنفس اسم الدخول وكلمة المرور.</p>
+
+        <div id="alertBox" class="callout danger" role="alert" hidden style="margin-bottom:16px"></div>
+        <div id="doneBox" class="callout info" role="status" hidden></div>
+
+        <form id="signupForm" class="stack" novalidate>
+          <div class="field"><label for="sFull">الاسم بالكامل<span class="req">*</span></label><input class="input" id="sFull" autocomplete="name" placeholder="د. حنا جرجس" required></div>
+          <div class="grid g-2">
+            <div class="field"><label for="sRole">الوظيفة<span class="req">*</span></label>
+              <select class="select" id="sRole">
+                <option value="Consultant">طبيب استشاري</option><option value="Specialist">طبيب أخصائي</option><option value="Resident">طبيب مقيم</option>
+                <option value="Reception">استقبال</option><option value="CallCenter">كول سنتر</option><option value="Dilation">تمريض</option>
+              </select></div>
+            <div class="field" id="sSpecBox"><label for="sSpec">التخصص</label><select class="select" id="sSpec"></select></div>
+          </div>
+          <div class="field"><label for="sTitle">الدرجة / اسم العيادة</label><input class="input" id="sTitle" placeholder="استشاري الجراحة العامة — عيادة د. حنا"></div>
+          <div class="field"><label for="sPhone">الموبايل</label><input class="input ltr" id="sPhone" inputmode="tel" autocomplete="tel" placeholder="01xxxxxxxxx"></div>
+          <div class="grid g-2">
+            <div class="field"><label for="sUser">اسم الدخول (إنجليزي)<span class="req">*</span></label><input class="input ltr" id="sUser" autocomplete="username" autocapitalize="off" spellcheck="false" placeholder="dr.hanna" required></div>
+            <div class="field"><label for="sPass">كلمة المرور<span class="req">*</span></label><input class="input ltr" id="sPass" type="password" autocomplete="new-password" placeholder="6 أحرف على الأقل" required></div>
+          </div>
+          <div class="field"><label for="sMsg">رسالة للإدارة</label><textarea class="textarea" id="sMsg" rows="2" placeholder="مثلاً: مواعيد العيادة أو أي ملاحظة"></textarea></div>
+          <button type="submit" class="btn btn-primary btn-lg btn-block" id="btnSend">إرسال الطلب</button>
+        </form>
+        <p class="small" style="margin-top:18px"><a href="index.html">عندي حساب — تسجيل الدخول</a></p>
+        <p class="faint small" style="margin-top:20px">تطوير وبرمجة <span data-brand="developer">آندي (Andy)</span></p>
+      </div>
+    </section>
+  </div>
+</body>
+</html>

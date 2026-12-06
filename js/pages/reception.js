@@ -347,6 +347,7 @@
       .order('VisitDate', { ascending: false }).limit(1));
     if (seq !== followSeq || !rows.length) return;
     const days = Math.round((new Date(B.today()) - new Date(rows[0].VisitDate)) / 864e5);
+    if (s.FollowupDays === 0) return; // a procedure (extraction, session…) has no free follow-up
     const limit = Number(s.FollowupDays || 14);
     if (days <= limit) {
       if ($('#cmbVisitType').value === 'كشف جديد') { $('#cmbVisitType').value = 'استشارة'; calcPrice(); }

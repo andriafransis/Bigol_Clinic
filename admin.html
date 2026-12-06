@@ -11,12 +11,13 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Readex+Pro:wght@400;500;600;700&display=swap">
   <link rel="stylesheet" href="css/app.css">
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js" defer></script>
   <script src="js/config.js" defer></script>
   <script src="js/core.js" defer></script>
   <script src="js/specialties.js" defer></script>
+  <script src="js/pages/devices.js" defer></script>
   <script src="js/pages/admin.js" defer></script>
 </head>
 <body>
@@ -42,6 +43,7 @@
       <div class="adm-group-label">التشغيل اليومي</div>
       <div class="adm-group-items">
         <button data-tab="monitor"><span data-i="eye"></span><b>متابعة الأطباء</b><small>مين قدام كل دكتور دلوقتي</small></button>
+        <button data-tab="signups"><span data-i="user-plus"></span><b>طلبات التسجيل <span class="count badge-hot" id="suBadge" hidden>0</span></b><small>أطباء وموظفين مستنيين موافقة</small></button>
         <button data-tab="patients"><span data-i="users"></span><b>سجل المرضى</b><small>كل الملفات القديمة والجديدة</small></button>
         <button data-tab="reports"><span data-i="activity"></span><b>التقارير</b><small>الإيراد والأقسام والأطباء</small></button>
         <button data-tab="audit"><span data-i="list"></span><b>سجل العمليات</b><small>مين عمل إيه وإمتى</small></button>
@@ -160,11 +162,14 @@
         <div class="panel-head"><div class="panel-title" id="devFormTitle">جهاز جديد</div><button type="button" class="btn btn-ghost btn-sm" id="devNew" data-i="plus">جديد</button></div>
         <div class="panel-body stack">
           <input type="hidden" id="devId">
+          <div class="field"><label for="devLib">نوع الجهاز من المكتبة</label><select class="select" id="devLib"><option value="">— اختار لو الجهاز موجود في المكتبة —</option></select>
+            <div class="small muted" id="devLibNote"></div></div>
           <div class="field"><label for="devName">اسم الجهاز<span class="req">*</span></label><input class="input" id="devName" placeholder="أوتورف عيادة 1"></div>
           <div class="grid g-2">
             <div class="field"><label for="devKind">النوع</label><select class="select" id="devKind">
               <option value="autoref">أوتورفراكتوميتر (مقاسات)</option><option value="tonometer">جهاز ضغط العين</option><option value="lensmeter">لينسميتر (مقاس النظارة)</option>
-              <option value="keratometer">كيراتوميتر</option><option value="oct">OCT / أشعة</option><option value="other">جهاز آخر</option></select></div>
+              <option value="keratometer">كيراتوميتر</option><option value="biometer">بيوميتر (مقاس العدسة)</option><option value="oct">OCT</option><option value="perimeter">مجال إبصار</option><option value="fundus">تصوير قاع العين</option>
+              <option value="lab">جهاز تحاليل</option><option value="ecg">رسم قلب</option><option value="ultrasound">سونار</option><option value="xray">أشعة</option><option value="vitals">علامات حيوية</option><option value="other">جهاز آخر</option></select></div>
             <div class="field"><label for="devModel">الموديل</label><input class="input ltr" id="devModel" placeholder="Nidek ARK-1 / Topcon KR-800"></div>
           </div>
           <div class="field"><span class="label">طريقة الربط</span>
@@ -186,6 +191,50 @@
         <div class="panel-head"><div class="panel-title"><span data-i="activity"></span>الأجهزة الطبية</div></div>
         <div class="panel-body flush"><div class="table-wrap"><table class="table cards" id="devTable"><thead><tr><th>الجهاز</th><th>النوع</th><th>الربط</th><th>العيادة</th><th></th></tr></thead><tbody></tbody></table></div></div>
         <div class="panel-body small muted">الربط بالكابل بيشتغل من متصفح <b>Chrome</b> أو <b>Edge</b> على الكمبيوتر اللي الجهاز متوصل بيه. أول مرة المتصفح بيسأل "اختار المنفذ" (COM).</div>
+      </div>
+    </div>
+
+    <div class="split">
+      <form class="panel sticky-side" id="libForm" autocomplete="off">
+        <div class="panel-head"><div class="panel-title" id="libFormTitle">نوع جهاز جديد في المكتبة</div><button type="button" class="btn btn-ghost btn-sm" id="libNew" data-i="plus">جديد</button></div>
+        <div class="panel-body stack">
+          <input type="hidden" id="libId">
+          <div class="grid g-2">
+            <div class="field"><label for="libMaker">الشركة<span class="req">*</span></label><input class="input ltr" id="libMaker" placeholder="Nidek"></div>
+            <div class="field"><label for="libModel">الموديل<span class="req">*</span></label><input class="input ltr" id="libModel" placeholder="ARK-1"></div>
+          </div>
+          <div class="grid g-2">
+            <div class="field"><label for="libKind">النوع</label><select class="select" id="libKind"><option value="autoref">أوتورفراكتوميتر (مقاسات)</option><option value="tonometer">جهاز ضغط العين</option><option value="lensmeter">لينسميتر (مقاس النظارة)</option>
+              <option value="keratometer">كيراتوميتر</option><option value="biometer">بيوميتر (مقاس العدسة)</option><option value="oct">OCT</option><option value="perimeter">مجال إبصار</option><option value="fundus">تصوير قاع العين</option>
+              <option value="lab">جهاز تحاليل</option><option value="ecg">رسم قلب</option><option value="ultrasound">سونار</option><option value="xray">أشعة</option><option value="vitals">علامات حيوية</option><option value="other">جهاز آخر</option></select></div>
+            <div class="field"><label for="libConn">طريقة الربط</label><select class="select" id="libConn"><option value="serial">كابل سيريال RS-232</option><option value="usb">USB</option><option value="network">شبكة</option><option value="file">ملف</option></select></div>
+          </div>
+          <div class="field"><label for="libFormat">شكل البيانات اللي بيبعتها</label><select class="select" id="libFormat">
+            <option value="text">نص عادي (ASCII / TXT)</option><option value="xml">XML</option><option value="csv">CSV</option><option value="hl7">HL7</option><option value="astm">ASTM (معامل)</option>
+            <option value="dicom">DICOM (صور أشعة)</option><option value="pdf">PDF</option><option value="image">صورة</option><option value="binary">Binary (ملف bin)</option></select></div>
+          <div class="grid g-4 keep">
+            <div class="field"><label for="libBaud">Baud</label><select class="select" id="libBaud"><option value="">؟</option><option>1200</option><option>2400</option><option>4800</option><option>9600</option><option>19200</option><option>38400</option><option>57600</option><option>115200</option></select></div>
+            <div class="field"><label for="libBits">Data bits</label><select class="select" id="libBits"><option value="">؟</option><option>7</option><option>8</option></select></div>
+            <div class="field"><label for="libParity">Parity</label><select class="select" id="libParity"><option value="">؟</option><option value="none">None</option><option value="even">Even</option><option value="odd">Odd</option></select></div>
+            <div class="field"><label for="libStop">Stop</label><select class="select" id="libStop"><option value="">؟</option><option>1</option><option>2</option></select></div>
+          </div>
+          <div class="field"><label for="libNotes">ملاحظات (إزاي تسحب الداتا)</label><textarea class="textarea" id="libNotes" rows="3"></textarea></div>
+          <div class="field"><label for="libSample">عينة من اللي الجهاز بيبعته</label><textarea class="textarea ltr mono" id="libSample" rows="5" placeholder="الصق هنا اللي طلع من الجهاز، أو اقرأه من الكابل"></textarea>
+            <div class="row" style="gap:6px;margin-top:6px"><button type="button" class="btn btn-sm" id="libRead" data-i="activity">قراءة عينة من الكابل</button>
+              <button type="button" class="btn btn-sm" id="libTest" data-i="check">تجربة فهم العينة</button></div>
+            <div class="small" id="libTestOut"></div></div>
+          <div class="field"><label for="libDoc">الـ Manual / Data sheet</label>
+            <div class="row" style="gap:6px"><input class="input ltr" id="libDocUrl" placeholder="لينك أو ارفع ملف PDF" style="flex:1"><label class="btn btn-sm" for="libDoc" data-i="upload">رفع</label>
+            <input type="file" id="libDoc" accept="application/pdf,image/*,text/plain" class="sr-only"></div></div>
+          <label class="check"><input type="checkbox" id="libVerified">اتجرّب على جهاز حقيقي وشغال</label>
+        </div>
+        <div class="panel-foot"><button type="button" class="btn btn-danger" id="libDelete" hidden data-i="trash">حذف</button><button class="btn btn-primary" type="submit" data-i="save">حفظ في المكتبة</button></div>
+      </form>
+      <div class="panel">
+        <div class="panel-head"><div class="panel-title"><span data-i="archive"></span>مكتبة أنواع الأجهزة <span class="count" id="libCount">0</span></div>
+          <input class="input" id="libSearch" placeholder="بحث بالشركة أو الموديل" style="width:200px"></div>
+        <div class="panel-body small muted" style="padding-bottom:0">مرجع لكل نوع جهاز: بيتوصل إزاي، وبيبعت الداتا بأي شكل، وعينة حقيقية منه. لما تركّب نفس الجهاز في أي عيادة تختاره من المكتبة والإعدادات تتملى لوحدها. القيم اللي عليها "مبدئي" لازم تتأكد منها من الـ Manual.</div>
+        <div class="panel-body flush"><div class="table-wrap"><table class="table cards" id="libTable"><thead><tr><th>الجهاز</th><th>النوع</th><th>الربط والشكل</th><th>الحالة</th><th></th></tr></thead><tbody></tbody></table></div></div>
       </div>
     </div>
   </section>
@@ -410,6 +459,21 @@
   </section>
 
   <!-- Live doctors monitor -->
+  <!-- Sign-up requests -->
+  <section data-pane="signups" class="stack" hidden>
+    <div class="callout warn" id="suMissing" hidden>طلبات التسجيل محتاجة ملف <b>008_signup_devices_specialties.sql</b> يتشغل في Supabase.</div>
+    <div class="panel">
+      <div class="panel-head"><div class="panel-title"><span data-i="user-plus"></span>طلبات مستنية موافقتك <span class="count" id="suCount">0</span></div>
+        <button type="button" class="btn btn-sm" id="suCopyLink" data-i="paperclip">نسخ لينك التسجيل</button></div>
+      <div class="panel-body">
+        <div class="small muted" style="margin-bottom:12px">ابعت لينك التسجيل للدكتور أو الموظف. أول ما يسجل، الطلب بيظهر هنا: اختار له العيادة والوظيفة ووافق، وبعدها يدخل بنفس اسم الدخول وكلمة المرور اللي هو اختارها.</div>
+        <div class="su-list" id="suList"></div>
+      </div>
+    </div>
+    <div class="panel"><div class="panel-head"><div class="panel-title"><span data-i="clock"></span>آخر الطلبات اللي اتراجعت</div></div>
+      <div class="panel-body flush"><div class="table-wrap"><table class="table cards" id="suDone"><thead><tr><th>الاسم</th><th>اسم الدخول</th><th>القرار</th><th>بواسطة</th></tr></thead><tbody></tbody></table></div></div></div>
+  </section>
+
   <section data-pane="monitor" class="stack" hidden>
     <div class="row between">
       <div class="muted">متابعة مباشرة لكل طبيب: مين قدامه دلوقتي، مين مستني، وإيه اللي اتكشف النهارده. بتتحدث لوحدها.</div>
@@ -543,6 +607,8 @@
             <select class="select" id="bTvRepeat"><option value="1">مرة واحدة</option><option value="2">مرتين</option><option value="3">3 مرات</option></select></div>
           <div class="field"><label for="bTvVoice">نوع النداء</label>
             <select class="select" id="bTvVoice"><option value="1">جرس + صوت عربي</option><option value="0">جرس فقط</option></select></div>
+          <div class="field"><label for="bTvNames">أسماء المرضى على الشاشة</label>
+            <select class="select" id="bTvNames"><option value="0">أرقام بس (بدون أسماء)</option><option value="1">الرقم + أول اسمين</option></select></div>
           <div class="field" style="grid-column:1/-1"><label for="bTvTicker">شريط الأخبار أسفل الشاشة (اتركه فارغاً لإخفائه)</label>
             <input class="input" id="bTvTicker" placeholder="مثال: مواعيد العمل يومياً من 4 عصراً حتى 10 مساءً • الحجز على 0123456789"></div>
         </div>
@@ -583,6 +649,16 @@
           <label class="check"><input type="checkbox" id="bTicketLogo"> إظهار الشعار على التذكرة</label>
           <div class="small muted">رسالة "أسفل التذكرة" والتليفون من قسم بيانات المركز فوق بيظهروا كمان على التذكرة.</div>
           <div class="row"><button type="button" class="btn" id="bPreviewTicket" data-i="ticket">معاينة التذكرة</button></div>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-head"><div class="panel-title"><span data-i="ticket"></span>أزرار ماكينة الأرقام</div>
+          <select class="select" id="kbPreset" style="width:auto" aria-label="جاهز حسب التخصص"></select></div>
+        <div class="panel-body stack">
+          <div class="small muted" id="kbHint"></div>
+          <div class="kb-list" id="kbList"></div>
+          <div class="row"><button type="button" class="btn btn-sm" id="kbAdd" data-i="plus">زرار جديد</button></div>
         </div>
       </div>
 

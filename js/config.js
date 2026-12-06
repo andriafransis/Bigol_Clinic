@@ -48,6 +48,9 @@ window.BEGOL_CONFIG = {
   // What the voice says. Words between {} are filled in automatically.
   tvCounterText: 'رقم {الرقم}، تفضل إلى {الشباك}',
   tvClinicText: 'رقم {الرقم}، {الاسم}، تفضل إلى {القسم}، {الطبيب}',
+  tvShowNames: false,       // false = numbers only on the TV (patient privacy)
+  kioskButtons: null,       // null = buttons chosen automatically from the clinic specialty
+  customSpecialties: [],    // extra specialties added by the owner: [{ key, label, base }]
 
   // Printouts (reports / prescriptions)
   printPaper: 'ask',        // 'ask' (choose before each print) | 'A4' | 'A5'
@@ -87,3 +90,35 @@ window.BEGOL_SLOTS = function (c) {
   return out;
 };
 window.BEGOL_CONFIG.appointmentSlots = window.BEGOL_SLOTS(window.BEGOL_CONFIG);
+
+/* --------------------------------------------------------------------------
+ * عملاء تانيين على نفس الموقع — كل عميل (عيادة) ليه مشروع Supabase خاص بيه.
+ * اللينك اللي بيتبعت للعميل:  https://<موقعك>/index.html?c=<الكود>
+ * أداة "tools/new-client.html" بتطلعلك السطر ده جاهز + ملف SQL للعميل.
+ * (المفتاح هنا publishable بس — عمرك ما تحط service_role / secret key)
+ * -------------------------------------------------------------------------- */
+window.BEGOL_CLIENTS = {
+  // hanna: { url: 'https://xxxxxxxx.supabase.co', key: 'sb_publishable_xxxxxxxx', name: 'عيادة د. حنا للجراحة', specialty: 'surgery' },
+};
+
+(function selectClient() {
+  const C = window.BEGOL_CONFIG, L = window.BEGOL_CLIENTS || {};
+  let id = null;
+  try {
+    const q = new URLSearchParams(location.search).get('c');
+    if (q !== null) { if (L[q]) localStorage.setItem('begol-client', q); else localStorage.removeItem('begol-client'); }
+    id = localStorage.getItem('begol-client');
+  } catch (e) { /* storage blocked */ }
+  const c = id && L[id];
+  if (c && c.url && c.key) {
+    C.clientId = id;
+    C.supabaseUrl = c.url; C.supabaseKey = c.key;
+    if (c.name) { C.clinicName = c.name; C.appName = c.appName || ''; }
+    if (c.specialty) {
+      // first run before the clinic's own settings are saved: one clinic of that specialty
+      C.departments = [{ id: 'العيادة', label: c.name || 'العيادة', icon: 'stethoscope', form: 'clinic', specialty: c.specialty }];
+    }
+  }
+  /** localStorage key per client, so two clinics on one browser never mix */
+  C.store = (k) => k + (C.clientId ? ':' + C.clientId : '');
+})();

@@ -12,7 +12,11 @@ Set-Location (Split-Path $PSScriptRoot -Parent)
 
 Write-Host ""
 Write-Host "  Begol auto-push — بيراقب التعديلات كل $Interval ثانية" -ForegroundColor Cyan
-Write-Host "  الموقع: https://andriafransis.github.io/HabashiEyeSystem2/" -ForegroundColor DarkGray
+# site link from the GitHub remote (works after renaming the repository)
+$remote = (git remote get-url origin 2>$null)
+if ($remote -match 'github\.com[:/]([^/]+)/([^/]+?)(\.git)?$') {
+    Write-Host ("  الموقع: https://{0}.github.io/{1}/" -f $Matches[1].ToLower(), $Matches[2]) -ForegroundColor DarkGray
+}
 Write-Host ""
 
 while ($true) {

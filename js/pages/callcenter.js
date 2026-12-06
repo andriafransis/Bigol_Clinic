@@ -40,9 +40,29 @@
   $('#callDept').innerHTML = B.activeDepts().filter((d) => d.form !== 'surgery')
     .map((d) => `<option value="${esc(d.id)}">${esc(d.label)}</option>`).join('');
 
-  const doctors = (await B.run(null, () => B.rpc('list_doctors'))) || [];
-  $('#callDoctor').innerHTML = '<option value="">اختر الطبيب</option>' +
-    doctors.map((d) => `<option value="${esc(d.FullName)}">د. ${esc(d.FullName)}${d.Title ? ' — ' + esc(d.Title) : ''}</option>`).join('');
+  const allDoctors = (await B.run(null, () => B.rpc('list_doctors'))) || [];
+  // Each clinic sees only its own doctors (doctor with no clinic picked = works in all clinics)
+  const worksIn = (d, dept) => !d.AllowedDepts || String(d.AllowedDepts).split(',').map((x) => x.trim()).includes(dept);
+  let doctors = allDoctors;
+  function fillDoctors() {
+    const dept = $('#callDept').value, cur = $('#callDoctor').value;
+    doctors = allDoctors.filter((d) => worksIn(d, dept));
+    $('#callDoctor').innerHTML = '<option value="">اختر الطبيب</option>' +
+      doctors.map((d) => `<option value="${esc(d.FullName)}" ${d.FullName === cur ? 'selected' : ''}>د. ${esc(d.FullName)}${d.Title ? ' — ' + esc(d.Title) : ''}</option>`).join('');
+  }
+  // Clinic tabs: one per clinic this user may see; hidden when there is only one
+  const ccDepts = B.activeDepts().filter((d) => d.form !== 'surgery');
+  function renderClinicTabs() {
+    const bar = $('#ccClinics');
+    bar.hidden = ccDepts.length < 2;
+    bar.innerHTML = ccDepts.map((d) => `<button type="button" data-cc="${esc(d.id)}" class="${d.id === $('#callDept').value ? 'on' : ''}" aria-pressed="${d.id === $('#callDept').value}">
+      ${B.icon(d.icon || B.specIcon(d.specialty))}<span>${esc(d.label)}</span></button>`).join('');
+  }
+  $('#ccClinics').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-cc]'); if (!b) return;
+    $('#callDept').value = b.dataset.cc; $('#callDept').dispatchEvent(new Event('change'));
+  });
+  fillDoctors(); renderClinicTabs();
 
   // Cairo wall-clock → ISO with the correct offset (handles summer time)
   function cairoIso(day, hhmm) {
@@ -107,7 +127,8 @@
     ]);
     state.daySchedules = schAll || [];
     state.schedule = effective(doctor, day);
-    state.dayAppts = all;
+    // only this clinic's bookings (plus old bookings that have no clinic)
+    state.dayAppts = ccDepts.length > 1 ? all.filter((a) => !a.Department || a.Department === $('#callDept').value) : all;
     renderOverview(day);
     state.booked = doctor ? all.filter((a) => a.DoctorName === doctor) : [];
     if (state.slot && state.booked.some((a) => a.TimeSlot === state.slot)) state.slot = null;
@@ -278,7 +299,11 @@
     const list = services.filter((x) => x.Category === $('#callDept').value && x.BookingAllowed !== false);
     $('#callService').innerHTML = '<option value="">غير محدد</option>' + list.map((x) => `<option>${esc(x.ServiceName)}</option>`).join('');
   }
-  $('#callDept').addEventListener('change', fillServices);
+  $('#callDept').addEventListener('change', () => {
+    fillServices(); fillDoctors(); renderClinicTabs();
+    if (!doctors.some((d) => d.FullName === $('#callDoctor').value)) { $('#callDoctor').value = ''; state.slot = null; }
+    B.run(null, loadSlots);
+  });
   fillServices();
 
   // WhatsApp confirmation (Egyptian numbers 01xxxxxxxxx → 201xxxxxxxxx)

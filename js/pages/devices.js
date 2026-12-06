@@ -175,7 +175,7 @@
     dlg.showModal();
   }
 
-  window.BegolDevices = { open, parse };
+  window.BegolDevices = { open, parse, readSerial };
 
   // Button in the refraction panel
   const head = document.querySelector('#refPanel .panel-head');

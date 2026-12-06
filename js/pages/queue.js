@@ -13,7 +13,9 @@
   const VOICE_ON = C.tvVoice !== false;
   const deptLabel = (id) => (C.departments.find((d) => d.id === id) || {}).label || id || '';
   // Privacy on a public screen: first two names only
-  const shortName = (n) => String(n || '').trim().split(/\s+/).slice(0, 2).join(' ');
+  // tvShowNames = false (default) → numbers only, no patient names on the TV or in the voice call
+  const SHOW_NAMES = C.tvShowNames === true;
+  const shortName = (n) => (SHOW_NAMES ? String(n || '').trim().split(/\s+/).slice(0, 2).join(' ') : '');
 
   /* ---------------- clock & ticker ---------------- */
   function clock() {
@@ -207,7 +209,7 @@
       <div class="tv-card">
         <div class="tv-card-head"><span>${esc(d.label)}</span><span class="muted">${list.length} في الانتظار</span></div>
         ${list.slice(0, 6).map((r) => `<div class="tv-row"><span class="lens ${(B.STATUS[r.Status] || {}).lens}">${r.QueueNumber}</span>
-          <span class="grow">${esc(shortName(r.patient.FullName))}</span><span class="muted" style="font-size:16px">${esc((B.STATUS[r.Status] || {}).label || '')}</span></div>`).join('')}
+          <span class="grow">${esc(shortName(r.patient.FullName) || ('رقم ' + r.QueueNumber))}</span><span class="muted" style="font-size:16px">${esc((B.STATUS[r.Status] || {}).label || '')}</span></div>`).join('')}
       </div>`).join('') : (counterCard ? '' : `<div class="tv-card" style="font-size:22px">لا يوجد مرضى في الانتظار حالياً</div>`));
     B.decorate($('#tvNow'));
   }

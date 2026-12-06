@@ -7,7 +7,7 @@
  *  - no secret (service_role) key was committed by mistake
  */
 import { readdir, readFile, access } from 'node:fs/promises';
-import { join, resolve, extname } from 'node:path';
+import { join, resolve, extname, dirname } from 'node:path';
 import { execFileSync } from 'node:child_process';
 
 const ROOT = resolve(new URL('..', import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1'));
@@ -34,7 +34,7 @@ for (const f of files.filter((f) => ['.js', '.mjs'].includes(extname(f)))) {
 for (const f of files.filter((f) => extname(f) === '.html')) {
   const html = await readFile(f, 'utf8');
   for (const [, ref] of html.matchAll(/(?:src|href)="([^"#:]+?)"/g)) {
-    if (!(await exists(join(ROOT, ref)))) fail(`${f.slice(ROOT.length + 1)} → missing ${ref}`);
+    if (!(await exists(join(dirname(f), ref)))) fail(`${f.slice(ROOT.length + 1)} → missing ${ref}`);
   }
 }
 const sw = await readFile(join(ROOT, 'sw.js'), 'utf8');

@@ -359,7 +359,78 @@
     ]
   };
 
+  /* ---------------- Clinics built on the general chart + their own exam blocks ---------------- */
+  const GEN = (label, complaints, exam, dx, vitals) => ({
+    label, complaints,
+    groups: [
+      { group: 'التاريخ', items: head({ hx: HX_GENERAL, vitals }) },
+      { group: 'الفحص', items: [...exam, { id: 'notes', type: 'notes', label: 'ملاحظات الفحص', icon: 'file' }] },
+      { group: 'الخطة', items: tail(dx) }
+    ]
+  });
+  P.neuro = GEN('مخ وأعصاب',
+    ['Headache', 'Dizziness', 'Vertigo', 'Seizures', 'Numbness', 'Weakness of limbs', 'Tremor', 'Memory loss', 'Back pain with radiation', 'Neck pain', 'Sleep disturbance', 'Follow-up'],
+    [single('cns', 'الجهاز العصبي', 'CNS', ['Conscious & oriented', 'Hemiparesis', 'Facial palsy', 'Hyperreflexia', 'Hyporeflexia', 'Positive Babinski', 'Ataxia', 'Nystagmus', 'Neck stiffness', 'Resting tremor', 'Rigidity'], 'Neurological examination normal', 'activity'),
+      single('pns', 'الأعصاب الطرفية', 'Peripheral nerves', ['Glove & stocking sensory loss', 'Positive SLR', 'Muscle wasting', 'Fasciculations', 'Positive Tinel sign'], 'Peripheral nerves normal', 'activity')],
+    ['Migraine', 'Tension-type headache', 'Epilepsy', 'Ischemic stroke', 'Parkinson disease', 'Peripheral neuropathy', 'Diabetic neuropathy', 'Bell palsy', 'Lumbar disc prolapse', 'Cervical spondylosis', 'Carpal tunnel syndrome', 'Benign paroxysmal positional vertigo'],
+    ['bp', 'pulse', 'weight', 'rbs']);
+  P.psych = GEN('نفسية',
+    ['Low mood', 'Anxiety', 'Insomnia', 'Panic attacks', 'Obsessive thoughts', 'Hallucinations', 'Aggression', 'Substance use', 'Poor concentration', 'Follow-up'],
+    [single('mse', 'الحالة العقلية', 'Mental state', ['Well groomed', 'Psychomotor retardation', 'Agitation', 'Depressed mood', 'Anxious mood', 'Flat affect', 'Delusions', 'Hallucinations', 'Poor insight', 'Oriented'], 'Mental state examination normal', 'user'),
+      { id: 'scales', type: 'fields', label: 'المقاييس', icon: 'list', fields: [{ key: 'phq9', label: 'PHQ-9' }, { key: 'gad7', label: 'GAD-7' }, { key: 'sleep', label: 'ساعات النوم' }] }],
+    ['Major depressive disorder', 'Generalized anxiety disorder', 'Panic disorder', 'Obsessive-compulsive disorder', 'Bipolar disorder', 'Schizophrenia', 'Insomnia', 'ADHD', 'Post-traumatic stress disorder', 'Substance use disorder'],
+    ['bp', 'pulse', 'weight']);
+  P.chest = GEN('صدرية',
+    ['Cough', 'Sputum', 'Hemoptysis', 'Shortness of breath', 'Wheezing', 'Chest pain', 'Snoring', 'Fever', 'Follow-up'],
+    [single('chest', 'الصدر', 'Chest', ['Clear chest', 'Wheezes', 'Fine crepitations', 'Coarse crepitations', 'Decreased air entry', 'Dullness on percussion', 'Bronchial breathing', 'Hyperresonance'], 'Chest clear', 'activity'),
+      { id: 'pft', type: 'fields', label: 'وظائف التنفس', icon: 'activity', fields: [{ key: 'fev1', label: 'FEV1', unit: '%' }, { key: 'fvc', label: 'FVC', unit: '%' }, { key: 'ratio', label: 'FEV1/FVC' }, { key: 'pefr', label: 'PEFR', unit: 'L/min' }] }],
+    ['Bronchial asthma', 'COPD', 'Community-acquired pneumonia', 'Acute bronchitis', 'Bronchiectasis', 'Pulmonary tuberculosis', 'Interstitial lung disease', 'Pleural effusion', 'Obstructive sleep apnea', 'Lung mass'],
+    ['bp', 'pulse', 'temp', 'rr', 'spo2', 'weight']);
+  P.gastro = GEN('جهاز هضمي وكبد',
+    ['Epigastric pain', 'Heartburn', 'Dysphagia', 'Vomiting', 'Hematemesis', 'Melena', 'Bleeding per rectum', 'Diarrhea', 'Constipation', 'Abdominal distension', 'Jaundice', 'Follow-up'],
+    [single('abd', 'البطن', 'Abdomen', ['Soft lax', 'Epigastric tenderness', 'RUQ tenderness', 'Hepatomegaly', 'Splenomegaly', 'Ascites', 'Caput medusae', 'Palpable mass', 'Normal bowel sounds'], 'Abdomen normal', 'activity'),
+      single('liver', 'علامات الكبد', 'Liver signs', ['Jaundice', 'Palmar erythema', 'Spider naevi', 'Flapping tremor', 'Lower limb edema'], 'No stigmata of chronic liver disease', 'activity')],
+    ['GERD', 'Peptic ulcer disease', 'H. pylori gastritis', 'Irritable bowel syndrome', 'Ulcerative colitis', 'Crohn disease', 'Chronic hepatitis C', 'Chronic hepatitis B', 'Fatty liver disease', 'Liver cirrhosis', 'Gallstones', 'Hemorrhoids'],
+    ['bp', 'pulse', 'temp', 'weight']);
+  P.nephro = GEN('كلى',
+    ['Lower limb edema', 'Decreased urine output', 'Frothy urine', 'Hematuria', 'High blood pressure', 'Fatigue', 'Itching', 'Dialysis follow-up', 'Follow-up'],
+    [single('renal', 'الكلى', 'Renal', ['Pallor', 'Edema', 'Renal angle tenderness', 'AV fistula functioning', 'Uremic fetor'], 'Renal examination normal', 'activity'),
+      { id: 'labs', type: 'fields', label: 'وظائف الكلى', icon: 'droplet', fields: [{ key: 'creat', label: 'Creatinine', unit: 'mg/dL' }, { key: 'egfr', label: 'eGFR' }, { key: 'k', label: 'K', unit: 'mmol/L' }, { key: 'hb', label: 'Hb', unit: 'g/dL' }] }],
+    ['Chronic kidney disease', 'Acute kidney injury', 'Diabetic nephropathy', 'Hypertensive nephropathy', 'Nephrotic syndrome', 'Glomerulonephritis', 'Polycystic kidney disease', 'End-stage renal disease on dialysis', 'Renal anemia'],
+    ['bp', 'pulse', 'weight']);
+  P.rheuma = GEN('روماتيزم ومناعة',
+    ['Joint pain', 'Joint swelling', 'Morning stiffness', 'Back pain', 'Skin rash', 'Dry eyes and mouth', 'Muscle pain', 'Fatigue', 'Follow-up'],
+    [single('joints', 'المفاصل', 'Joints', ['Synovitis', 'Symmetrical polyarthritis', 'Deformity', 'Limited range of motion', 'Tender points', 'Sacroiliac tenderness', 'Heberden nodes'], 'Joints normal', 'bone')],
+    ['Rheumatoid arthritis', 'Osteoarthritis', 'Systemic lupus erythematosus', 'Ankylosing spondylitis', 'Gout', 'Fibromyalgia', 'Psoriatic arthritis', 'Sjogren syndrome', 'Osteoporosis', 'Familial Mediterranean fever'],
+    ['bp', 'pulse', 'weight']);
+  P.onco = GEN('أورام',
+    ['Breast lump', 'Weight loss', 'Fatigue', 'Pain', 'Lymph node swelling', 'Chemotherapy follow-up', 'Side effects of treatment', 'Follow-up'],
+    [single('onc', 'الفحص', 'Examination', ['ECOG 0', 'ECOG 1', 'ECOG 2', 'Lymphadenopathy', 'Hepatomegaly', 'Breast mass', 'Pleural effusion', 'Ascites'], 'No palpable disease', 'activity')],
+    ['Breast cancer', 'Colorectal cancer', 'Lung cancer', 'Hepatocellular carcinoma', 'Lymphoma', 'Leukemia', 'Prostate cancer', 'Bladder cancer', 'Ovarian cancer', 'Thyroid cancer'],
+    ['bp', 'pulse', 'temp', 'weight', 'height']);
+  P.physio = GEN('علاج طبيعي',
+    ['Low back pain', 'Neck pain', 'Shoulder pain', 'Knee pain', 'Post-operative rehabilitation', 'Post-stroke rehabilitation', 'Sports injury', 'Follow-up session'],
+    [single('msk', 'التقييم', 'Assessment', ['Limited range of motion', 'Muscle weakness', 'Muscle spasm', 'Positive SLR', 'Gait abnormality', 'Poor balance'], 'Assessment within normal limits', 'bone'),
+      { id: 'pain', type: 'fields', label: 'الألم والجلسات', icon: 'activity', fields: [{ key: 'vas', label: 'درجة الألم (0–10)' }, { key: 'sessions', label: 'عدد الجلسات' }, { key: 'plan', label: 'البرنامج', type: 'text', wide: true }] }],
+    ['Mechanical low back pain', 'Cervical spondylosis', 'Frozen shoulder', 'Knee osteoarthritis', 'Post-stroke hemiplegia', 'Ankle sprain', 'Post-fracture stiffness', 'Plantar fasciitis'],
+    ['bp', 'pulse', 'weight']);
+  P.nutrition = GEN('تغذية علاجية',
+    ['Overweight', 'Weight gain plan', 'Diabetes diet', 'High cholesterol', 'Pregnancy nutrition', 'Child nutrition', 'Follow-up'],
+    [{ id: 'body', type: 'fields', label: 'قياسات الجسم', icon: 'activity', fields: [{ key: 'waist', label: 'محيط الوسط', unit: 'cm' }, { key: 'fat', label: 'نسبة الدهون', unit: '%' }, { key: 'muscle', label: 'الكتلة العضلية', unit: 'kg' }, { key: 'target', label: 'الوزن المستهدف', unit: 'kg' }] }],
+    ['Obesity', 'Overweight', 'Underweight', 'Type 2 diabetes', 'Dyslipidemia', 'Iron deficiency anemia', 'Vitamin D deficiency'],
+    ['bp', 'weight', 'height', 'bmi', 'rbs']);
+
   window.BEGOL_SPECIALTIES = P;
   /** List for menus: [[key, label], …] */
   window.BEGOL_SPECIALTY_LIST = Object.keys(P).map((k) => [k, P[k].label]);
+  /** Owner-added specialties: [{ key, label, base }] — each borrows the chart of its base specialty */
+  window.BEGOL_registerSpecialties = function (list) {
+    (Array.isArray(list) ? list : []).forEach((c) => {
+      if (!c || !c.key || !c.label) return;
+      P[c.key] = Object.assign({}, P[c.base] || P.general, { label: c.label, custom: true });
+      const row = window.BEGOL_SPECIALTY_LIST.find(([k]) => k === c.key);
+      if (row) row[1] = c.label; else window.BEGOL_SPECIALTY_LIST.push([c.key, c.label]);
+    });
+  };
+  if (window.BEGOL_CONFIG) window.BEGOL_registerSpecialties(window.BEGOL_CONFIG.customSpecialties);
 })();

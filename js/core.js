@@ -81,7 +81,8 @@
   };
 
   const SPEC_ICON = { eye: 'eye', general: 'stethoscope', internal: 'activity', endocrine: 'droplet', surgery: 'scalpel', ent: 'ear',
-    derma: 'sparkles', obgyn: 'baby', peds: 'baby', ortho: 'bone', cardio: 'heart', uro: 'flask', dental: 'tooth', all: 'building' };
+    derma: 'sparkles', obgyn: 'baby', peds: 'baby', ortho: 'bone', cardio: 'heart', uro: 'flask', dental: 'tooth', all: 'building',
+    neuro: 'activity', psych: 'user', chest: 'activity', gastro: 'droplet', nephro: 'droplet', rheuma: 'bone', onco: 'shield', physio: 'activity', nutrition: 'clipboard' };
   B.specIcon = (k) => SPEC_ICON[k] || 'stethoscope';
   B.icon = function (name, cls) {
     return `<svg class="${cls || ''}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[name] || ''}</svg>`;
@@ -196,6 +197,38 @@
     results:  { label: 'استلام نتيجة',      prefix: 'R', chip: '' }
   };
 
+  /* Ticket-machine buttons per specialty. Every button = one ticket letter (prefix). */
+  const K = (kind, label, sub, icon, prefix) => ({ kind, label, sub, icon, prefix });
+  const K_NEW = K('new', 'كشف جديد', 'أول مرة أو كشف جديد', 'stethoscope', 'A');
+  const K_FU = K('followup', 'استشارة / متابعة', 'إعادة كشف خلال مدة الاستشارة', 'refresh', 'F');
+  const K_BOOK = K('booking', 'عندي حجز', 'حجزت بالتليفون مع طبيب', 'calendar', 'B');
+  const K_RES = K('results', 'عرض تحاليل / أشعة', 'نتيجة أو تقرير للدكتور', 'file', 'R');
+  B.KIOSK_PRESETS = {
+    eye: [K_NEW, K_FU, K_BOOK, K('scans', 'فحوصات / ليزر', 'أشعة أو جلسة ليزر بتحويل', 'scan', 'S'), K('results', 'استلام نتيجة', 'تقرير أو نتيجة فحص', 'file', 'R')],
+    surgery: [K_NEW, K_FU, K_BOOK, K_RES, K('dressing', 'غيار على جرح', 'غيار أو فك غرز', 'scalpel', 'D')],
+    dental: [K_NEW, K_FU, K_BOOK, K('extraction', 'خلع', 'خلع سنة أو ضرس', 'tooth', 'X'), K('filling', 'حشو / علاج عصب', 'حشو أو حشو عصب', 'tooth', 'H'),
+      K('prosth', 'تركيبات', 'تركيب أو طربوش', 'tooth', 'T'), K('cleaning', 'تنظيف جير', 'تنظيف وتلميع', 'sparkles', 'C')],
+    derma: [K_NEW, K_FU, K_BOOK, K('session', 'جلسة ليزر / تجميل', 'جلسة بتحويل من الدكتور', 'sparkles', 'S'), K_RES],
+    obgyn: [K_NEW, K_FU, K_BOOK, K('scan', 'سونار / متابعة حمل', 'سونار أو متابعة حمل', 'scan', 'U'), K_RES],
+    peds: [K_NEW, K_FU, K_BOOK, K('vaccine', 'تطعيمات', 'تطعيم أو متابعة نمو', 'droplet', 'V'), K_RES],
+    ent: [K_NEW, K_FU, K_BOOK, K('audio', 'سمعيات / مناظير', 'رسم سمع أو منظار', 'ear', 'S'), K_RES],
+    cardio: [K_NEW, K_FU, K_BOOK, K('ecg', 'رسم قلب / إيكو', 'رسم قلب أو إيكو بتحويل', 'heart', 'S'), K_RES],
+    ortho: [K_NEW, K_FU, K_BOOK, K('cast', 'جبس / غيار', 'تركيب أو فك جبس', 'bone', 'D'), K_RES],
+    physio: [K_NEW, K_FU, K_BOOK, K('session', 'جلسة علاج طبيعي', 'جلسة من البرنامج', 'activity', 'S')],
+    generic: [K_NEW, K_FU, K_BOOK, K_RES]
+  };
+  /** Specialty of a single-specialty clinic, else 'generic' (eye-only centers keep the eye set) */
+  B.kioskPresetKey = function () {
+    const specs = [...new Set(C.departments.filter((d) => !d.hidden).map((d) => d.specialty || 'eye'))];
+    if (specs.length === 1) return B.KIOSK_PRESETS[specs[0]] ? specs[0] : 'generic';
+    return 'generic';
+  };
+  B.kioskButtons = () => (Array.isArray(C.kioskButtons) && C.kioskButtons.length ? C.kioskButtons : B.KIOSK_PRESETS[B.kioskPresetKey()]);
+  /** Keep B.ARRIVAL_KINDS in step with the buttons in use (reception / TV read labels from it) */
+  B.syncArrivalKinds = function () {
+    B.kioskButtons().forEach((k) => { B.ARRIVAL_KINDS[k.kind] = Object.assign({}, B.ARRIVAL_KINDS[k.kind] || { chip: '' }, { label: k.label, prefix: k.prefix }); });
+  };
+
   B.statusChip = function (s) {
     const st = B.STATUS[s] || { label: s || '—', chip: '' };
     return `<span class="chip ${st.chip}"><span class="dot"></span>${B.esc(st.label)}</span>`;
@@ -220,7 +253,7 @@
   // ------------------------------------------------------------------
   const BRAND_KEYS = ['clinicName', 'clinicNameEn', 'systemName', 'systemNameEn', 'developer', 'phone', 'address',
     'ticketFooter', 'logo', 'primaryColor', 'sidebarColor', 'currency', 'slotStart', 'slotEnd', 'slotStep', 'counters',
-    'dilationMinutes', 'deptLabels', 'theme', 'tvRepeat', 'tvVoice', 'tvTicker', 'tvRate', 'tvPitch', 'tvChime', 'tvCounterText', 'tvClinicText',
+    'dilationMinutes', 'deptLabels', 'theme', 'tvRepeat', 'tvVoice', 'tvTicker', 'tvRate', 'tvPitch', 'tvChime', 'tvCounterText', 'tvClinicText', 'tvShowNames', 'kioskButtons', 'customSpecialties',
     'printPaper', 'printShowLogo', 'printHeaderLine', 'printFooter', 'printSignature', 'printPreprinted', 'printTopSpace',
     'ticketWidth', 'ticketShowLogo', 'ticketNote', 'departments', 'appName', 'appIcon192', 'appIcon512', 'appIconMaskable', 'appIcon180', 'appIconBg', 'appIconZoom'];
   const DEFAULT_LABELS = Object.fromEntries(C.departments.map((d) => [d.id, d.label]));
@@ -322,9 +355,12 @@
     }
     if (!Array.isArray(C.counters) || !C.counters.length) C.counters = B.DEFAULTS.counters;
     C.appointmentSlots = window.BEGOL_SLOTS(C);
+    B.syncArrivalKinds();
+    if (window.BEGOL_registerSpecialties) window.BEGOL_registerSpecialties(C.customSpecialties);
     applyTheme();
     applyAppIdentity();
     if (document.readyState !== 'loading') B.fillBrand();
+    try { document.dispatchEvent(new CustomEvent('begol:settings')); } catch (e) { /* old browser */ }
   };
 
   /** Name shown under the icon on phones / desktops */
@@ -342,7 +378,7 @@
       const m = {
         name: `${C.clinicName || short} — ${C.systemName || 'بيجول'}`, short_name: short,
         description: `${C.systemName || 'بيجول'} لإدارة ${C.clinicName || 'المركز'}`,
-        lang: 'ar', dir: 'rtl', id: base, start_url: abs('index.html'), scope: base, display: 'standalone', orientation: 'any',
+        lang: 'ar', dir: 'rtl', id: base + (C.clientId ? '?c=' + encodeURIComponent(C.clientId) : ''), start_url: abs('index.html') + (C.clientId ? '?c=' + encodeURIComponent(C.clientId) : ''), scope: base, display: 'standalone', orientation: 'any',
         background_color: C.sidebarColor || '#0B2239', theme_color: C.sidebarColor || '#0B2239', categories: ['medical', 'business', 'productivity'],
         icons: [
           { src: C.appIcon192 || abs('assets/icons/icon-192.png'), sizes: '192x192', type: 'image/png', purpose: 'any' },
@@ -379,12 +415,13 @@
     try {
       const { data, error } = await B.db.from('AppSettings').select('Data').eq('Id', 1).maybeSingle();
       if (!error && data && data.Data) {
-        localStorage.setItem('begol-settings', JSON.stringify(data.Data));
+        localStorage.setItem(C.store('begol-settings'), JSON.stringify(data.Data));
         B.applySettings(data.Data);
       }
     } catch (e) { /* offline or table not created yet → defaults / cache */ }
   };
-  try { B.applySettings(JSON.parse(localStorage.getItem('begol-settings') || 'null')); } catch (e) { /* ignore */ }
+  try { B.applySettings(JSON.parse(localStorage.getItem(C.store('begol-settings')) || 'null')); } catch (e) { /* ignore */ }
+  B.syncArrivalKinds();
   applyTheme();
   document.addEventListener('DOMContentLoaded', () => B.fillBrand());
 
@@ -918,7 +955,8 @@
   // ------------------------------------------------------------------
   // Waiting-room calls: text, voice and chime (shared by the TV and the settings test)
   // ------------------------------------------------------------------
-  const TV_LETTER = { A: 'إيه', B: 'بي', F: 'إف', S: 'إس', R: 'آر' };
+  const TV_LETTER = { A: 'إيه', B: 'بي', C: 'سي', D: 'دي', E: 'إي', F: 'إف', G: 'جي', H: 'إتش', I: 'آي', J: 'جيه', K: 'كيه', L: 'إل', M: 'إم',
+    N: 'إن', O: 'أو', P: 'بي', Q: 'كيو', R: 'آر', S: 'إس', T: 'تي', U: 'يو', V: 'في', W: 'دبليو', X: 'إكس', Y: 'واي', Z: 'زد' };
   B.callText = function (kind, d, cfg) {
     cfg = cfg || C;
     const tpl = kind === 'counter' ? (cfg.tvCounterText || 'رقم {الرقم}، تفضل إلى {الشباك}') : (cfg.tvClinicText || 'رقم {الرقم}، تفضل إلى {القسم}');

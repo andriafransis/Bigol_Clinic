@@ -167,8 +167,22 @@
     renderQueue();
   }
 
+  /** Before a patient is opened: what this clinic's exam file contains (sections of its specialty) */
+  function renderPeek() {
+    const el = $('#profilePeek'); if (!el) return;
+    const d = B.dept(state.dept), spec = d.specialty || 'eye';
+    const P = (window.BEGOL_SPECIALTIES || {})[spec];
+    if (state.sel || !P || B.deptForm(state.dept) !== 'clinic') { el.hidden = true; return; }
+    el.hidden = false;
+    el.innerHTML = `<div class="peek-head"><span class="peek-ic">${B.icon(B.specIcon(spec))}</span>
+        <div><b>ملف الكشف في ${esc(d.label)}</b><div class="small muted">تخصص ${esc(P.label)} — ده اللي هيظهر للدكتور أول ما يفتح المريض</div></div></div>
+      <div class="peek-groups">${(P.groups || []).map((g) => `<div class="peek-group"><div class="peek-gt">${esc(g.group)}</div>
+        <div class="peek-items">${g.items.map((i) => `<span class="peek-item">${B.icon(i.icon || 'file')}${esc(i.label)}</span>`).join('')}</div></div>`).join('')}</div>
+      ${P.complaints ? `<div class="small muted" style="margin-top:10px">شكاوى جاهزة: ${esc(P.complaints.slice(0, 8).join('، '))}…</div>` : ''}`;
+  }
   function renderBanner() {
     const b = $('#docBanner');
+    renderPeek();
     if (!state.sel) {
       b.innerHTML = `<span class="avatar lg">${B.icon('stethoscope')}</span><div><div class="pb-name">اختر مريضاً من الطابور</div><div class="muted small">أو افتح ملفاً مباشرة من خانة البحث بالأعلى.</div></div>`;
       return;

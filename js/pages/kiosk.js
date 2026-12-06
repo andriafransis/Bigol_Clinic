@@ -8,6 +8,15 @@
   // Shared labels (also used by reception / TV)
   const KINDS = B.ARRIVAL_KINDS;
   let busy = false, hideTimer = null;
+  // Buttons follow the clinic's specialty (or the owner's own list from هوية المركز)
+  function renderButtons() {
+    const list = B.kioskButtons();
+    $('#kButtons').dataset.n = list.length;
+    $('#kButtons').innerHTML = list.map((k) => `<button class="kiosk-btn" data-kind="${esc(k.kind)}" data-prefix="${esc(k.prefix || 'A')}">
+      <span class="k-ico">${B.icon(k.icon || 'ticket')}</span><span class="k-title">${esc(k.label)}</span>${k.sub ? `<span class="k-sub">${esc(k.sub)}</span>` : ''}</button>`).join('');
+  }
+  renderButtons();
+  document.addEventListener('begol:settings', renderButtons);
 
   function clock() {
     $('#kClock').textContent = new Date().toLocaleTimeString('ar-EG-u-nu-latn', { timeZone: C.timeZone, hour: 'numeric', minute: '2-digit' });
@@ -39,7 +48,12 @@
     busy = true;
     B.$$('#kButtons button').forEach((x) => (x.disabled = true));
     try {
-      const t = await B.rpc('take_arrival_ticket', { p_kind: b.dataset.kind });
+      let t;
+      try { t = await B.rpc('take_arrival_ticket', { p_kind: b.dataset.kind, p_prefix: b.dataset.prefix }); }
+      catch (err) {
+        if (!/function|schema cache|p_prefix/i.test(err.message || '')) throw err;
+        t = await B.rpc('take_arrival_ticket', { p_kind: b.dataset.kind }); // before 008
+      }
       $('#kNumber').textContent = `${t.Prefix}-${t.Number}`;
       $('#kKind').textContent = (KINDS[t.VisitKind] || {}).label || '';
       $('#kAhead').textContent = t.Ahead ? `أمامك ${t.Ahead} في الانتظار` : 'أنت التالي';

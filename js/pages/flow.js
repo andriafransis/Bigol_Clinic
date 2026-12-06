@@ -56,7 +56,11 @@
       + kpi(rows.filter((r) => r.Status === 'Finished').length, 'خلصوا النهارده');
 
     // Department tabs
-    $('#flDepts').innerHTML = [['', 'كل الأقسام'], ...C.departments.map((d) => [d.id, d.label])].map(([id, l]) => {
+    const myDepts = B.activeDepts();
+    if (dept && !myDepts.some((d) => d.id === dept)) dept = '';
+    if (myDepts.length === 1) dept = myDepts[0].id;
+    $('#flDepts').hidden = myDepts.length < 2;
+    $('#flDepts').innerHTML = [['', 'كل الأقسام'], ...myDepts.map((d) => [d.id, d.label])].map(([id, l]) => {
       const n = rows.filter((r) => (!id || r.Department === id) && r.Status !== 'Finished').length;
       return `<button type="button" data-dept="${esc(id)}" class="${dept === id ? 'active' : ''}">${esc(l)} <span class="count">${n}</span></button>`;
     }).join('');
@@ -67,7 +71,12 @@
     by.done.sort((x, y) => new Date(y.ArrivedTime) - new Date(x.ArrivedTime));
     by.arrival = (dept || doc || term) ? [] : arrivals;
 
-    $('#flBoard').innerHTML = STAGES.map((s) => {
+    // eye-only stages (dilation) appear only where an eye clinic is in view
+    const eyeInView = dept ? B.isEyeDept(dept) : B.activeDepts().some((d) => (d.specialty || 'eye') === 'eye');
+    const stages = STAGES.filter((s) => eyeInView || (s.id !== 'dilation' && s.id !== 'ready'));
+    if (!eyeInView) { by.waiting.push(...by.dilation, ...by.ready); }
+    $('#flBoard').style.setProperty('--cols', stages.length);
+    $('#flBoard').innerHTML = stages.map((s) => {
       const items = by[s.id];
       const cards = s.id === 'arrival'
         ? items.map((a) => `<div class="flow-card"><div class="flow-card-top"><span class="flow-code ltr">${esc(a.Prefix)}-${a.Number}</span>
@@ -92,7 +101,7 @@
       <div class="flow-card-top">
         <span class="lens ${(B.STATUS[r.Status] || {}).lens || ''}">${r.QueueNumber}</span>
         <div class="grow" style="min-width:0"><div class="strong flow-name">${esc(r.patient.FullName)}</div>
-          <div class="small muted ellipsis">${esc(r.ServiceType || dLabel)}</div></div>
+          <div class="small muted ellipsis">${r.VisitType ? `<b class="flow-kind">${esc(r.VisitType)}</b> • ` : ''}${esc(r.ServiceType || dLabel)}</div></div>
         ${done ? '' : timer(r.ArrivedTime)}
       </div>
       <div class="flow-card-meta">
