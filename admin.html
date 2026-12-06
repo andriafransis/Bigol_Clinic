@@ -22,6 +22,15 @@
 </head>
 <body>
 <main class="page">
+  <!-- Section header: shown when one admin section is open (instead of the long home page) -->
+  <div class="adm-section" id="admSection" hidden>
+    <div class="adm-section-top">
+      <button type="button" class="btn btn-ghost btn-sm" id="admBack" data-i="arrow-right">الرئيسية</button>
+      <span class="adm-section-ic" id="admSecIc"></span>
+      <div class="grow"><h1 class="adm-section-title" id="admSecTitle"></h1><div class="small muted" id="admSecSub"></div></div>
+    </div>
+    <nav class="adm-chips" id="admChips" aria-label="أقسام الإدارة"></nav>
+  </div>
   <!-- Control-room hero -->
   <div class="callout warn setup-name" id="nameMissing" hidden>
     <div><b>اكتب اسم العيادة أو المركز.</b> البرنامج لسه من غير اسم، فبيظهر "بيجول" في الشاشات والورق المطبوع وعلى الموبايل.</div>

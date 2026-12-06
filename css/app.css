@@ -1081,3 +1081,77 @@ body.not-owner [data-edit-cat], body.not-owner [data-edit-lib] { display: none; 
 .seg.seg-sub button { border: 1px solid var(--line); background: var(--panel); border-radius: 999px; padding: 6px 14px; font-size: 13.5px; }
 .seg.seg-sub button.active { background: var(--ink); color: #fff; border-color: var(--ink); }
 .danger-text { color: #C23B3B; }
+
+/* ---- mobile top bar: system name + 3D logo in the middle ---- */
+@media (max-width: 900px) {
+  .topbar { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 8px; padding-bottom: 10px; }
+  .topbar .tb-user { justify-self: start; width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center;
+    background: var(--ink-2); color: #CFE3EE; font-size: 13px; font-weight: 700; }
+  .topbar .tb-actions { justify-self: end; display: flex; gap: 2px; }
+  .topbar .tb-actions .btn-icon { margin: 0; }
+  .topbar .tb-brand { display: flex; flex-direction: column; align-items: center; gap: 4px; color: #fff; text-decoration: none; min-width: 0; }
+  .topbar .tb-text { display: grid; justify-items: center; line-height: 1.15; min-width: 0; }
+  .topbar .tb-name { font-weight: 800; font-size: 18px; letter-spacing: .2px; }
+  .topbar .tb-page { font-size: 11.5px; color: #8FA6BA; max-width: 52vw; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+}
+/* 3D turning logo: a coin that turns slowly, with a soft glow under it */
+.logo-3d { position: relative; width: 40px; height: 40px; perspective: 220px; display: grid; place-items: center; }
+.logo-3d::after { content: ""; position: absolute; inset: auto 6px -4px; height: 6px; border-radius: 50%;
+  background: radial-gradient(closest-side, rgba(95, 208, 214, .55), transparent); filter: blur(2px); animation: logo3d-shadow 7s ease-in-out infinite; }
+.logo-3d-coin { width: 40px; height: 40px; display: grid; place-items: center; transform-style: preserve-3d;
+  animation: logo3d-spin 7s cubic-bezier(.65, 0, .35, 1) infinite; filter: drop-shadow(0 2px 6px rgba(95, 208, 214, .45)); }
+.logo-3d-coin svg, .logo-3d-coin img { width: 40px; height: 40px; color: #5FD0D6; border-radius: 50%; }
+@keyframes logo3d-spin {
+  0%, 55% { transform: rotateY(0deg) rotateX(0deg); }
+  80% { transform: rotateY(360deg) rotateX(12deg); }
+  100% { transform: rotateY(360deg) rotateX(0deg); }
+}
+@keyframes logo3d-shadow { 0%, 55%, 100% { transform: scaleX(1); opacity: 1; } 68% { transform: scaleX(.35); opacity: .5; } }
+@media (prefers-reduced-motion: reduce) { .logo-3d-coin, .logo-3d::after { animation: none; } }
+/* admin: one section at a time */
+body.adm-in-section .adm-hero, body.adm-in-section #adminTabs, body.adm-in-section #nameMissing { display: none !important; }
+.adm-section { position: sticky; top: 0; z-index: 15; background: var(--bg); padding: 6px 0 12px; margin-bottom: 8px; }
+.adm-section-top { display: flex; align-items: center; gap: 12px; }
+.adm-section-ic { width: 44px; height: 44px; border-radius: 12px; display: grid; place-items: center; background: var(--ink); color: #7FD8DD; flex: none; }
+.adm-section-ic svg { width: 22px; height: 22px; }
+.adm-section-title { font-size: 22px; margin: 0; line-height: 1.2; }
+.adm-chips { display: flex; gap: 6px; overflow-x: auto; padding: 12px 0 2px; scrollbar-width: none; }
+.adm-chips::-webkit-scrollbar { display: none; }
+.adm-chips button { flex: none; border: 1px solid var(--line); background: var(--panel); color: var(--text); border-radius: 999px; padding: 7px 14px; font: inherit; font-size: 13.5px; font-weight: 600; cursor: pointer; white-space: nowrap; }
+.adm-chips button.on { background: var(--ink); color: #fff; border-color: var(--ink); }
+.adm-chips button:focus-visible { outline: 2px solid var(--iris-600); outline-offset: 2px; }
+@media (max-width: 900px) { .adm-section { top: 62px; } .adm-section-title { font-size: 19px; } }
+/* login: system name + 3D logo centered at the top */
+.login-centered .brand { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 6px; padding-bottom: 26px; }
+.login-centered .brand .brand-name { font-size: 30px; font-weight: 800; line-height: 1.15; letter-spacing: .2px; }
+.login-centered .brand .brand-sub { font-size: 14px; }
+.login-centered > h2, .login-centered > h2 + p { text-align: center; }
+.logo-3d.logo-3d-lg { width: 84px; height: 84px; perspective: 360px; margin-bottom: 6px; }
+.logo-3d.logo-3d-lg .logo-3d-coin, .logo-3d.logo-3d-lg .logo-3d-coin svg, .logo-3d.logo-3d-lg .logo-3d-coin img { width: 84px; height: 84px; }
+.logo-3d.logo-3d-lg::after { inset: auto 14px -8px; height: 10px; }
+.login-centered .logo-3d-coin svg { color: var(--iris); }
+.login-centered > p.small, .login-centered > p.faint { text-align: center; }
+/* login emblem: glowing halo + slowly turning rings around the 3D logo */
+.login-emblem { position: relative; width: 150px; height: 150px; display: grid; place-items: center; margin-bottom: 4px; }
+.login-emblem > * { grid-area: 1 / 1; }
+.le-glow { width: 150px; height: 150px; border-radius: 50%;
+  background: radial-gradient(circle, rgba(46, 196, 204, .38) 0%, rgba(46, 196, 204, .12) 45%, transparent 70%);
+  animation: le-breathe 4.5s ease-in-out infinite; }
+.le-ring { width: 128px; height: 128px; border-radius: 50%;
+  background: conic-gradient(from 0deg, transparent 0 55%, rgba(14, 124, 134, .9) 75%, #5FD0D6 88%, transparent 100%);
+  -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 3px), #000 calc(100% - 3px));
+          mask: radial-gradient(farthest-side, transparent calc(100% - 3px), #000 calc(100% - 3px));
+  animation: le-spin 6s linear infinite; }
+.le-ring-2 { width: 108px; height: 108px; opacity: .55; animation-duration: 9s; animation-direction: reverse; }
+.login-emblem .logo-3d-lg { width: 84px; height: 84px; }
+.login-emblem .logo-3d-coin { background: radial-gradient(circle at 35% 30%, #ffffff, #E7F6F7 60%, #CDEDEF); border-radius: 50%;
+  box-shadow: 0 10px 28px rgba(14, 124, 134, .35), inset 0 -4px 10px rgba(14, 124, 134, .18); }
+.login-emblem .logo-3d-coin svg, .login-emblem .logo-3d-coin img { width: 64px; height: 64px; }
+.login-centered .brand .brand-name {
+  font-size: 34px; font-weight: 800;
+  background: linear-gradient(90deg, #0B2239, #0E7C86 55%, #2EC4CC); -webkit-background-clip: text; background-clip: text; color: transparent;
+}
+[data-theme="dark"] .login-centered .brand .brand-name { background-image: linear-gradient(90deg, #E6F4F6, #5FD0D6 60%, #2EC4CC); }
+@keyframes le-spin { to { transform: rotate(360deg); } }
+@keyframes le-breathe { 0%, 100% { transform: scale(.92); opacity: .85; } 50% { transform: scale(1.06); opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .le-ring, .le-glow { animation: none; } }

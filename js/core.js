@@ -1060,11 +1060,11 @@
   };
 
   B.SCREENS = [
-    { id: 'reception',  href: 'reception.html',  label: 'الاستقبال',     icon: 'users' },
     { id: 'doctor',     href: 'doctor.html',     label: 'العيادة',        icon: 'stethoscope' },
+    { id: 'reception',  href: 'reception.html',  label: 'الاستقبال',     icon: 'users' },
     { id: 'flow',       href: 'flow.html',       label: 'إدارة الطوابير', icon: 'activity', alsoFor: ['reception'] },
-    { id: 'dilation',   href: 'dilation.html',   label: 'القطرات',        icon: 'droplet' },
     { id: 'callcenter', href: 'callcenter.html', label: 'الكول سنتر',     icon: 'phone' },
+    { id: 'dilation',   href: 'dilation.html',   label: 'القطرات',        icon: 'droplet' },
     { id: 'queue',      href: 'queue.html',      label: 'شاشة الانتظار',  icon: 'tv', open: true },
     { id: 'kiosk',      href: 'kiosk.html',      label: 'ماكينة الأرقام', icon: 'ticket' },
     { id: 'admin',      href: 'admin.html',      label: 'الإدارة',        icon: 'shield' }
@@ -1111,7 +1111,9 @@
     const allowed = B.SCREENS.filter((s) => B.can(s.id) && (s.id !== 'dilation' || hasEye));
     const nav = allowed.map((s) =>
       `<a class="nav-link ${s.id === screen ? 'active' : ''}" href="${s.href}" ${s.id === screen ? 'aria-current="page"' : ''}>${B.icon(s.icon)}<span>${s.label}</span></a>`).join('');
-    const bottom = allowed.filter((s) => s.id !== 'queue' && s.id !== 'kiosk').slice(0, 5).map((s) =>
+    // phone bar: العيادة، الاستقبال، إدارة الطوابير، الكول سنتر، ثم الإدارة (القطرات وماكينة الأرقام والشاشة في القايمة بس)
+    const BOTTOM_ORDER = ['doctor', 'reception', 'flow', 'callcenter', 'admin'];
+    const bottom = BOTTOM_ORDER.map((id) => allowed.find((s) => s.id === id)).filter(Boolean).slice(0, 5).map((s) =>
       `<a class="${s.id === screen ? 'active' : ''}" href="${s.href}">${B.icon(s.icon)}<span>${s.label}</span></a>`).join('');
     const current = B.SCREENS.find((s) => s.id === screen) || { label: opts.title || '' };
 
@@ -1134,11 +1136,18 @@
         </div>
       </aside>
       <div class="main">
-        <header class="topbar">${B.mark()}
-          <div><div class="t-title">${B.esc(current.label)}</div><div class="t-sub">${B.esc(u.FullName)}</div></div>
-          <button class="btn-icon" data-install hidden aria-label="تثبيت التطبيق">${B.icon('download')}</button>
-          <button class="btn-icon" data-theme-toggle aria-label="تبديل الوضع الليلي">${B.icon('moon')}</button>
-          <button class="btn-icon" data-logout aria-label="تسجيل الخروج">${B.icon('logout')}</button>
+        <header class="topbar">
+          <span class="tb-user" title="${B.esc(u.FullName)}">${B.esc(B.initials(u.FullName))}</span>
+          <a class="tb-brand" href="${B.homeFor(u)}" aria-label="${B.esc(C.systemName)}">
+            <span class="logo-3d" aria-hidden="true"><span class="logo-3d-coin">${B.mark()}</span></span>
+            <span class="tb-text"><span class="tb-name">${B.esc(C.systemName || 'بيجول')}</span>
+              <span class="tb-page">${B.esc(current.label)}${C.clinicName ? ' • ' + B.esc(C.clinicName) : ''}</span></span>
+          </a>
+          <span class="tb-actions">
+            <button class="btn-icon" data-install hidden aria-label="تثبيت التطبيق">${B.icon('download')}</button>
+            <button class="btn-icon" data-theme-toggle aria-label="تبديل الوضع الليلي">${B.icon('moon')}</button>
+            <button class="btn-icon" data-logout aria-label="تسجيل الخروج">${B.icon('logout')}</button>
+          </span>
         </header>
       </div>
       <nav class="bottom-nav" aria-label="التنقل">${bottom}</nav>`;

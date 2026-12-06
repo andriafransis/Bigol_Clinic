@@ -12,9 +12,35 @@
   // ------------------------------------------------------------------
   // Tabs
   // ------------------------------------------------------------------
-  function switchTab(tab) {
+  // Admin home = hero + section cards. Opening a section shows that section alone at the top
+  // (no long scroll), with a back button and quick chips to jump between sections.
+  function showHome(push) {
+    B.$$('[data-pane]').forEach((p) => (p.hidden = true));
+    B.$$('#adminTabs button').forEach((b) => b.classList.remove('active'));
+    document.body.classList.remove('adm-in-section');
+    $('#admSection').hidden = true;
+    if (push !== false) history.pushState(null, '', location.pathname + location.search);
+    window.scrollTo({ top: 0 });
+  }
+  function renderSectionBar(tab) {
+    const btn = $(`#adminTabs [data-tab="${tab}"]`);
+    $('#admSection').hidden = false;
+    document.body.classList.add('adm-in-section');
+    $('#admSecTitle').textContent = btn ? btn.querySelector('b').childNodes[0].textContent.trim() : '';
+    $('#admSecSub').textContent = btn && btn.querySelector('small') ? btn.querySelector('small').textContent : '';
+    $('#admSecIc').innerHTML = btn && btn.querySelector('svg') ? btn.querySelector('svg').outerHTML : '';
+    $('#admChips').innerHTML = B.$$('#adminTabs [data-tab]').filter((b) => !b.hidden && !b.closest('[hidden]')).map((b) =>
+      `<button type="button" data-chip="${b.dataset.tab}" class="${b.dataset.tab === tab ? 'on' : ''}" ${b.dataset.tab === tab ? 'aria-current="page"' : ''}>${esc(b.querySelector('b').childNodes[0].textContent.trim())}</button>`).join('');
+    const on = $('#admChips .on'); if (on) on.scrollIntoView({ block: 'nearest', inline: 'center' });
+  }
+  $('#admBack').addEventListener('click', () => showHome());
+  $('#admChips').addEventListener('click', (e) => { const b = e.target.closest('[data-chip]'); if (b) switchTab(b.dataset.chip); });
+  window.addEventListener('popstate', () => { const t = location.hash.slice(1); if (t && $(`[data-pane="${t}"]`)) switchTab(t, false); else showHome(false); });
+  function switchTab(tab, push) {
     B.$$('#adminTabs button').forEach((b) => b.classList.toggle('active', b.dataset.tab === tab));
     B.$$('[data-pane]').forEach((p) => (p.hidden = p.dataset.pane !== tab));
+    renderSectionBar(tab);
+    window.scrollTo({ top: 0 });
     if (tab === 'audit') B.run(null, loadAudit);
     if (tab === 'monitor') B.run(null, loadMonitor);
     if (tab === 'signups') B.run(null, loadSignups);
@@ -23,7 +49,8 @@
     if (tab === 'catalog') { renderSpecGrid(); resetCat(); B.run(null, async () => { await loadCatCounts(); await loadCatalog(); }); }
     if (tab === 'patients' && !ptLoaded) { ptLoaded = true; B.run(null, loadPatients); }
     if (tab === 'reports' && !reportLoaded) { reportLoaded = true; B.run(null, loadReport); }
-    history.replaceState(null, '', '#' + tab);
+    if (push === false) return;
+    if (location.hash.slice(1) !== tab) history.pushState(null, '', '#' + tab);
   }
   $('#adminTabs').addEventListener('click', (e) => { const b = e.target.closest('[data-tab]'); if (b) switchTab(b.dataset.tab); });
 
@@ -1609,7 +1636,7 @@
     ['catForm', 'libForm'].forEach((id) => { const f = $('#' + id); if (f) f.hidden = true; });
     document.body.classList.add('not-owner');
   }
-  switchTab(tabs.includes(initial) ? initial : 'monitor');
+  if (tabs.includes(initial)) switchTab(initial, false); else showHome(false);
   await Promise.all([loadStats, loadServices, loadMeds, loadUsers, loadIns].map((f) => B.run(null, f)));
   loadRooms();
 })();
