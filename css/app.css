@@ -1080,3 +1080,4 @@ body.not-owner [data-edit-cat], body.not-owner [data-edit-lib] { display: none; 
 .seg.seg-sub { background: transparent; padding: 0; gap: 6px; flex-wrap: wrap; }
 .seg.seg-sub button { border: 1px solid var(--line); background: var(--panel); border-radius: 999px; padding: 6px 14px; font-size: 13.5px; }
 .seg.seg-sub button.active { background: var(--ink); color: #fff; border-color: var(--ink); }
+.danger-text { color: #C23B3B; }

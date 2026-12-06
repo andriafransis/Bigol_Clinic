@@ -721,7 +721,8 @@ begin
   v_role := coalesce(nullif(p ->> 'role', ''), r."WantedRole");
   v_doctor := v_role in ('Consultant', 'Specialist', 'Resident');
   v_screens := coalesce(nullif(p ->> 'screens', ''),
-                 case when v_new then 'doctor,reception,callcenter,flow,queue,kiosk,dilation,admin'
+                 case when v_new then 'doctor,reception,callcenter,flow,queue,kiosk,admin'
+                                      || case when coalesce(p -> 'newClinic' ->> 'specialty', r."Specialty", '') = 'eye' then ',dilation' else '' end
                       when v_doctor then 'doctor' else 'reception' end);
 
   -- اليوزر يتعمل جوه العيادة المطلوبة (حتى لو المالك داخل عيادة تانية)

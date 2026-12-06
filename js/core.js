@@ -1106,7 +1106,9 @@
   function renderShell(screen, opts) {
     const page = B.$('main.page');
     const u = B.user;
-    const allowed = B.SCREENS.filter((s) => B.can(s.id));
+    // "القطرات" (dilation) belongs to eye clinics only
+    const hasEye = B.activeDepts().some((d) => (d.specialty || 'eye') === 'eye');
+    const allowed = B.SCREENS.filter((s) => B.can(s.id) && (s.id !== 'dilation' || hasEye));
     const nav = allowed.map((s) =>
       `<a class="nav-link ${s.id === screen ? 'active' : ''}" href="${s.href}" ${s.id === screen ? 'aria-current="page"' : ''}>${B.icon(s.icon)}<span>${s.label}</span></a>`).join('');
     const bottom = allowed.filter((s) => s.id !== 'queue' && s.id !== 'kiosk').slice(0, 5).map((s) =>

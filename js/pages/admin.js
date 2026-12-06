@@ -222,6 +222,10 @@
   }
   function setScreens(list) { B.$$('#screensBox input').forEach((i) => (i.checked = list.includes(i.value))); scrSummary(); }
   $('#screensBox').addEventListener('change', scrSummary);
+  // no eye clinic → no "القطرات" screen to give
+  if (!B.allDepts().some((d) => (d.specialty || 'eye') === 'eye')) {
+    const dil = $('#screensBox input[value="dilation"]'); if (dil) dil.closest('label').hidden = true;
+  }
   // Clinic picker: "all" card vs specific clinics; rooms follow the picked clinics
   function syncClinicPick(src) {
     const all = $('#deptAll'), boxes = B.$$('#deptsBox input[data-dept]');
@@ -251,7 +255,9 @@
   const roleName = (u) => (data.roles.find((r) => r.RoleID === u.RoleID) || {}).RoleName || '';
   const SCREEN_LABEL = { ...Object.fromEntries(B.SCREENS.map((s) => [s.id, s.label])), callcenter_admin: 'جداول العيادات' };
   function renderUsers() {
-    $('#userTable tbody').innerHTML = data.users.map((u) => `<tr>
+    // the owner's own row is not part of a clinic he is only visiting
+    const list = data.users.filter((u) => !me.TenantID || u.TenantID === undefined || Number(u.TenantID) === Number(me.TenantID));
+    $('#userTable tbody').innerHTML = list.map((u) => `<tr>
       <td data-label="المستخدم"><div class="row" style="flex-wrap:nowrap"><span class="avatar">${esc(B.initials(u.FullName))}</span><div><b>${esc(u.FullName)}</b>${u.IsSuperAdmin ? ' <span class="chip chip-ink">مالك النظام</span>' : ''}<div class="small muted ltr">${esc(u.Username)}</div></div></div></td>
       <td data-label="الدور"><span class="chip chip-iris">${esc(B.roleLabel(roleName(u)))}</span>${u.Notes ? `<div class="small muted">${esc(u.Notes)}</div>` : ''}</td>
       <td data-label="الشاشات"><div class="row" style="gap:4px">${String(u.AllowedScreens || '').split(',').filter(Boolean).map((s) => `<span class="chip">${esc(SCREEN_LABEL[s.trim()] || s)}</span>`).join('')}
@@ -311,7 +317,7 @@
   });
   $('#userDelete').addEventListener('click', async (e) => {
     if (!(await B.confirm('حذف هذا المستخدم نهائياً؟ لإيقافه مؤقتاً ألغِ "الحساب مفعّل" بدلاً من الحذف.', { danger: true, okText: 'حذف' }))) return;
-    B.run(e.target.closest('button'), async () => { await B.rpc('admin_delete_user', { p_user_id: +$('#userId').value }); resetUser(); await loadUsers(); }, 'تم حذف المستخدم');
+    B.run(e.target.closest('button'), async () => { await B.rpc('admin_delete_user', { p_user_id: +$('#userId').value }); resetUser(); await loadUsers(); await loadSignups(); }, 'تم حذف المستخدم');
   });
 
   // ------------------------------------------------------------------
@@ -1433,7 +1439,9 @@
         <button type="button" class="btn btn-primary" data-su-ok>${B.icon('check')}موافقة وتفعيل الحساب</button></div>
     </article>`).join('') : '<div class="empty small muted" style="padding:18px;text-align:center">مفيش طلبات جديدة. ابعت لينك التسجيل للدكتور أو الموظف.</div>';
     B.$$('#suList [data-su]').forEach(suSyncMode);
-    const done = suRows.filter((r) => r.Status !== 'pending').slice(0, 20);
+    // an approved request whose account was deleted afterwards is history only — say so
+    const gone = (r) => r.Status === 'approved' && r.UserID && Array.isArray(data.users) && !data.users.some((u) => String(u.UserID) === String(r.UserID));
+    const done = suRows.filter((r) => r.Status !== 'pending' && !gone(r)).slice(0, 20);
     $('#suDone tbody').innerHTML = done.length ? done.map((r) => `<tr><td data-label="الاسم">${esc(r.FullName)}</td><td data-label="اسم الدخول"><span class="ltr">${esc(r.Username)}</span></td>
       <td data-label="القرار">${r.Status === 'approved' ? '<span class="chip chip-green">اتفعّل</span>' : '<span class="chip chip-red">مرفوض</span>'}</td><td data-label="بواسطة">${esc(r.ReviewedBy || '')}</td></tr>`).join('')
       : '<tr><td colspan="4" class="muted" style="text-align:center;padding:16px">—</td></tr>';
@@ -1523,7 +1531,9 @@
           <span><b>${t.Users || 0}${t.MaxUsers ? '/' + t.MaxUsers : ''}</b>يوزر</span><span><b class="ltr">${t.ExpiresAt || '∞'}</b>الترخيص</span></div>
         <div class="tn-act">${here ? '' : `<button type="button" class="btn btn-primary btn-sm" data-tn-enter="${t.TenantID}">${B.icon('arrow-right')}ادخل العيادة</button>`}
           <button type="button" class="btn btn-sm" data-tn-edit="${t.TenantID}">${B.icon('edit')}الترخيص</button>
-          <button type="button" class="btn btn-sm" data-tn-link="${t.TenantID}">${B.icon('paperclip')}لينك التسجيل</button></div>
+          <button type="button" class="btn btn-sm" data-tn-link="${t.TenantID}">${B.icon('paperclip')}لينك التسجيل</button>
+          <button type="button" class="btn btn-sm btn-ghost danger-text" data-tn-reset="${t.TenantID}">${B.icon('refresh')}تصفير المرضى</button>
+          ${Number(t.TenantID) === 1 || Number(t.TenantID) === Number(me.HomeTenantID) ? '' : `<button type="button" class="btn btn-sm btn-danger" data-tn-del="${t.TenantID}">${B.icon('trash')}مسح العيادة</button>`}</div>
       </article>`;
     }).join('') : '<div class="small muted">لسه مفيش عيادات.</div>';
   }
@@ -1532,6 +1542,22 @@
     $('#tnNew').addEventListener('click', resetTenant);
     $('#tnList').addEventListener('click', async (e) => {
       const en = e.target.closest('[data-tn-enter]'), ed = e.target.closest('[data-tn-edit]'), ln = e.target.closest('[data-tn-link]');
+      const rs = e.target.closest('[data-tn-reset]'), dl = e.target.closest('[data-tn-del]');
+      if (rs || dl) {
+        const t = tenants.find((x) => String(x.TenantID) === (rs || dl).dataset[rs ? 'tnReset' : 'tnDel']); if (!t) return;
+        const what = rs ? `هيتمسح كل مرضى وكشوفات وفواتير وطوابير ومواعيد "${t.Name}" (${t.Patients || 0} مريض). اليوزرات والأسعار والإعدادات هتفضل.`
+          : `هتتمسح عيادة "${t.Name}" بالكامل: مرضاها (${t.Patients || 0})، يوزراتها (${t.Users || 0})، أسعارها وإعداداتها.`;
+        const typed = await B.prompt(`${what}\nالمسح نهائي ومفيش رجوع فيه. للتأكيد اكتب اسم العيادة بالظبط:`, { title: rs ? 'تصفير المرضى' : 'مسح العيادة', placeholder: t.Name, okText: rs ? 'صفّر' : 'امسح نهائي' });
+        if (!typed) return;
+        if (typed.trim() !== String(t.Name).trim()) { B.toast('الاسم مش مطابق، ماتمسحش حاجة', 'warn'); return; }
+        B.run(rs || dl, async () => {
+          if (rs) await B.rpc('owner_reset_tenant_data', { p_tenant: t.TenantID, p_confirm: typed.trim() });
+          else await B.rpc('owner_delete_tenant', { p_tenant: t.TenantID, p_confirm: typed.trim() });
+          await loadTenants();
+          if (rs && Number(t.TenantID) === Number(me.TenantID)) setTimeout(() => location.reload(), 600);
+        }, rs ? 'اتصفّرت بيانات المرضى' : 'اتمسحت العيادة');
+        return;
+      }
       if (en) {
         B.run(en, async () => {
           const t = await B.rpc('owner_switch_tenant', { p_tenant: +en.dataset.tnEnter });
