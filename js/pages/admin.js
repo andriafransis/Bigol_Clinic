@@ -16,7 +16,7 @@
     if (tab === 'audit') B.run(null, loadAudit);
     if (tab === 'monitor') B.run(null, loadMonitor);
     if (tab === 'rooms') B.run(null, loadRooms);
-    if (tab === 'catalog') { resetCat(); B.run(null, loadCatalog); }
+    if (tab === 'catalog') { renderSpecGrid(); resetCat(); B.run(null, async () => { await loadCatCounts(); await loadCatalog(); }); }
     if (tab === 'patients' && !ptLoaded) { ptLoaded = true; B.run(null, loadPatients); }
     if (tab === 'reports' && !reportLoaded) { reportLoaded = true; B.run(null, loadReport); }
     history.replaceState(null, '', '#' + tab);
@@ -212,7 +212,28 @@
   // ------------------------------------------------------------------
   const ROLE_SCREENS = { Consultant: ['doctor'], Specialist: ['doctor'], Resident: ['doctor', 'dilation'], Reception: ['reception'], CallCenter: ['callcenter'], CallCenterSupervisor: ['callcenter', 'callcenter_admin'], Dilation: ['dilation'], Kiosk: ['kiosk'], Admin: ['admin', 'reception', 'doctor', 'callcenter', 'dilation'] };
   const isDoctorRole = (r) => ['Consultant', 'Specialist', 'Resident'].includes(r);
-  function setScreens(list) { B.$$('#screensBox input').forEach((i) => (i.checked = list.includes(i.value))); }
+  function scrSummary() {
+    const on = B.$$('#screensBox input:checked').map((i) => i.parentElement.textContent.trim());
+    $('#scrSummary').textContent = on.length ? '(' + on.join('، ') + ')' : '';
+  }
+  function setScreens(list) { B.$$('#screensBox input').forEach((i) => (i.checked = list.includes(i.value))); scrSummary(); }
+  $('#screensBox').addEventListener('change', scrSummary);
+  // Clinic picker: "all" card vs specific clinics; rooms follow the picked clinics
+  function syncClinicPick(src) {
+    const all = $('#deptAll'), boxes = B.$$('#deptsBox input[data-dept]');
+    if (src === all && all.checked) boxes.forEach((i) => (i.checked = false));
+    const any = boxes.some((i) => i.checked);
+    if (all) all.checked = !any;
+    const picked = boxes.filter((i) => i.checked).map((i) => i.value);
+    B.$$('#roomsBox label[data-dept]').forEach((l) => {
+      const show = !picked.length || !l.dataset.dept || picked.includes(l.dataset.dept);
+      l.hidden = !show; if (!show) l.querySelector('input').checked = false;
+    });
+    $('#deptsHint').textContent = picked.length
+      ? 'هيشوف مرضى وكشوفات وتشخيصات: ' + picked.map((d) => B.deptLabel(d)).join(' + ') + ' بس.'
+      : 'كل العيادات مفتوحة له (مناسب للمدير أو مستشفى).';
+  }
+  $('#deptsBox').addEventListener('change', (e) => syncClinicPick(e.target));
   $('#uRole').addEventListener('change', () => { setScreens(ROLE_SCREENS[$('#uRole').value] || []); $('#scopeBox').hidden = !isDoctorRole($('#uRole').value); });
 
   async function loadUsers() {
@@ -240,6 +261,7 @@
     $('#userFormTitle').textContent = 'مستخدم جديد'; $('#userDelete').hidden = true;
     $('#uPasswordLbl').innerHTML = 'كلمة المرور<span class="req">*</span>'; $('#uPassword').placeholder = '6 أحرف على الأقل';
     $('#uRole').dispatchEvent(new Event('change'));
+    if ($('#deptAll')) syncClinicPick($('#deptAll'));
   }
   $('#userTable').addEventListener('click', (e) => {
     const b = e.target.closest('[data-edit-user]'); if (!b) return;
@@ -255,7 +277,8 @@
     const ur = String(u.AllowedRooms || '').split(',').map((x) => x.trim()).filter(Boolean);
     B.$$('#roomsBox input').forEach((i) => { i.checked = ur.includes(i.value); });
     const ud = String(u.AllowedDepts || '').split(',').map((x) => x.trim()).filter(Boolean);
-    B.$$('#deptsBox input').forEach((i) => { i.checked = ud.includes(i.value); });
+    B.$$('#deptsBox input[data-dept]').forEach((i) => { i.checked = ud.includes(i.value); });
+    syncClinicPick(); scrSummary();
     $('#userFormTitle').textContent = 'تعديل مستخدم'; $('#userDelete').hidden = u.UserID === me.UserID;
   });
   $('#userForm').addEventListener('submit', (e) => {
@@ -272,7 +295,7 @@
       const uid = +$('#userId').value || +savedId || 0;
       if (uid) {
         const pickedRooms = B.$$('#roomsBox input:checked').map((i) => i.value).join(',');
-        const pickedDepts = B.$$('#deptsBox input:checked').map((i) => i.value).join(',');
+        const pickedDepts = B.$$('#deptsBox input[data-dept]:checked').map((i) => i.value).join(',');
         try { await B.rpc('admin_set_user_access', { p_user_id: uid, p_rooms: pickedRooms, p_depts: pickedDepts }); }
         catch (err) {
           if (rooms.length) await B.rpc('admin_set_user_rooms', { p_user_id: uid, p_rooms: pickedRooms }).catch(() => {});
@@ -457,8 +480,11 @@
   $('#deptQuick').innerHTML = SPEC_OK.filter(([k]) => k !== 'eye' || allowedSpec).map(([k, l]) =>
     `<button type="button" class="btn btn-sm" data-quick="${k}">${B.icon('plus')}عيادة ${esc(l)}</button>`).join('');
   function renderDeptsBox() {
-    const keep = B.$$('#deptsBox input:checked').map((i) => i.value);
-    $('#deptsBox').innerHTML = depts.filter((d) => !d.hidden).map((d) => `<label class="check"><input type="checkbox" value="${esc(d.id)}" ${keep.includes(d.id) ? 'checked' : ''}>${esc(d.label)}</label>`).join('');
+    const keep = B.$$('#deptsBox input[data-dept]:checked').map((i) => i.value);
+    $('#deptsBox').innerHTML = `<label class="clinic-card all"><input type="checkbox" id="deptAll" ${keep.length ? '' : 'checked'}><span class="cc-ic">${B.icon('building')}</span><b>كل العيادات</b><small>مدير / مستشفى</small></label>` +
+      depts.filter((d) => !d.hidden).map((d) => `<label class="clinic-card"><input type="checkbox" data-dept value="${esc(d.id)}" ${keep.includes(d.id) ? 'checked' : ''}>
+        <span class="cc-ic">${B.icon(d.icon || B.specIcon(d.specialty))}</span><b>${esc(d.label)}</b><small>${esc((SPEC[d.specialty] || {}).label || '')}</small></label>`).join('');
+    syncClinicPick();
   }
   function renderDepts() {
     renderDeptsBox();
@@ -535,17 +561,67 @@
   // ------------------------------------------------------------------
   // Diagnosis & orders catalogs
   // ------------------------------------------------------------------
-  let catRows = [];
-  const specOpts = [['all', 'كل التخصصات'], ...SPEC_OK];
+  let catRows = [], catCounts = {}, catShowAll = false;
+  const KIND_LABEL = { dx: 'التشخيصات', scans: 'الفحوصات والأشعة', labs: 'التحاليل', surgery: 'العمليات', procedure: 'الإجراءات والجلسات' };
+  const specOpts = [['all', 'مشترك لكل العيادات'], ...SPEC_OK];
+  const specName = (k) => (specOpts.find(([x]) => x === k) || [k, k])[1];
   $('#catSpec').innerHTML = specOpts.map(([k, l]) => `<option value="${k}">${esc(l)}</option>`).join('');
-  $('#catFSpec').innerHTML = '<option value="">كل التخصصات</option>' + specOpts.map(([k, l]) => `<option value="${k}">${esc(l)}</option>`).join('');
+  $('#catFSpec').innerHTML = specOpts.map(([k, l]) => `<option value="${k}">${esc(l)}</option>`).join('');
   const catTable = (kind) => (kind === 'dx' ? 'DiagnosisCatalog' : 'OrderCatalog');
   const catKey = (kind) => (kind === 'dx' ? 'DxID' : 'OrderItemID');
+  const usedSpecs = () => [...new Set(depts.filter((d) => !d.hidden).map((d) => d.specialty || 'eye'))].filter((k) => SPEC_OK.some(([x]) => x === k));
+  async function loadCatCounts() {
+    try {
+      const [dx, oc] = await Promise.all([
+        B.q(B.db.from('DiagnosisCatalog').select('Specialty').limit(10000)),
+        B.q(B.db.from('OrderCatalog').select('Specialty,Type').limit(10000))]);
+      catCounts = {};
+      const add = (sp, k) => { const c = (catCounts[sp] = catCounts[sp] || { dx: 0, scans: 0, labs: 0, surgery: 0, procedure: 0 }); c[k] = (c[k] || 0) + 1; };
+      dx.forEach((r) => add(r.Specialty, 'dx')); oc.forEach((r) => add(r.Specialty, r.Type));
+      $('#catMissing').hidden = true;
+    } catch (e) { catCounts = {}; $('#catMissing').hidden = false; }
+    renderSpecGrid();
+  }
+  function renderSpecGrid() {
+    const used = usedSpecs();
+    const list = catShowAll ? specOpts.map(([k]) => k) : ['all', ...used];
+    if (!list.includes($('#catFSpec').value)) $('#catFSpec').value = used[0] || 'all';
+    const cur = $('#catFSpec').value;
+    $('#catMore').hidden = SPEC_OK.length <= used.length;
+    $('#catMore').innerHTML = B.icon(catShowAll ? 'chevron-up' : 'plus') + (catShowAll ? 'عيادات المركز بس' : 'تخصصات تانية');
+    $('#specGrid').innerHTML = list.map((k) => {
+      const c = catCounts[k] || {}, orders = (c.scans || 0) + (c.labs || 0) + (c.surgery || 0) + (c.procedure || 0);
+      const clinics = depts.filter((d) => !d.hidden && (d.specialty || 'eye') === k).map((d) => d.label);
+      return `<button type="button" class="spec-card ${k === cur ? 'on' : ''} ${k === 'all' ? 'shared' : ''}" data-spec="${k}">
+        <span class="sc-ic">${B.icon(B.specIcon(k))}</span>
+        <span class="sc-txt"><b>${esc(specName(k))}</b><small>${k === 'all' ? 'بيظهر في كل العيادات' : clinics.length ? esc(clinics.join('، ')) : 'مش مستخدم في عيادة'}</small></span>
+        <span class="sc-num"><b>${c.dx || 0}</b><small>تشخيص</small></span>
+        <span class="sc-num"><b>${orders}</b><small>طلب</small></span></button>`;
+    }).join('');
+    renderKinds();
+  }
+  function renderKinds() {
+    const c = catCounts[$('#catFSpec').value] || {}, cur = $('#catFKind').value;
+    $('#catKinds').innerHTML = Object.entries(KIND_LABEL).map(([k, l]) =>
+      `<button type="button" role="tab" class="seg ${k === cur ? 'on' : ''}" data-kind="${k}" aria-selected="${k === cur}">${l} <span class="count">${c[k] || 0}</span></button>`).join('');
+    const sp = $('#catFSpec').value;
+    $('#catSpecIcon').innerHTML = B.icon(B.specIcon(sp)); $('#catSpecName').textContent = specName(sp) + ' — ' + KIND_LABEL[cur];
+  }
+  $('#specGrid').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-spec]'); if (!b) return;
+    $('#catFSpec').value = b.dataset.spec; $('#catFText').value = '';
+    renderSpecGrid(); resetCat(); B.run(null, loadCatalog);
+    if (window.innerWidth < 900) $('#catWork').scrollIntoView({ behavior: 'smooth' });
+  });
+  $('#catKinds').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-kind]'); if (!b) return;
+    $('#catFKind').value = b.dataset.kind; renderKinds(); resetCat(); B.run(null, loadCatalog);
+  });
+  $('#catMore').addEventListener('click', () => { catShowAll = !catShowAll; renderSpecGrid(); });
   async function loadCatalog() {
     const kind = $('#catFKind').value;
-    let q = B.db.from(catTable(kind)).select('*').order('Specialty').order('SortOrder').order('NameEn').limit(2000);
+    let q = B.db.from(catTable(kind)).select('*').eq('Specialty', $('#catFSpec').value).order('SortOrder').order('NameEn').limit(3000);
     if (kind !== 'dx') q = q.eq('Type', kind);
-    if ($('#catFSpec').value) q = q.eq('Specialty', $('#catFSpec').value);
     try { catRows = await B.q(q); $('#catMissing').hidden = true; } catch (e) { catRows = []; $('#catMissing').hidden = false; }
     renderCatalog();
   }
@@ -555,19 +631,17 @@
     $('#catCount').textContent = rows.length;
     $('#catTable tbody').innerHTML = rows.length ? rows.map((r) => `<tr class="${r.IsActive === false ? 'muted' : ''}">
       <td data-label="الكود"><span class="ltr strong">${esc(r.Code || '—')}</span></td>
-      <td data-label="الاسم"><div class="ltr strong" style="text-align:start">${esc(r.NameEn)}</div><div class="small muted">${esc(r.NameAr || '')}</div></td>
-      <td data-label="التخصص"><span class="chip">${esc(r.Specialty === 'all' ? 'كل التخصصات' : ((SPEC[r.Specialty] || {}).label || r.Specialty))}</span></td>
+      <td data-label="الاسم"><b class="ltr" style="display:block">${esc(r.NameEn)}</b>${r.NameAr ? `<span class="small muted">${esc(r.NameAr)}</span>` : ''}${r.IsActive === false ? ' <span class="chip">موقوف</span>' : ''}</td>
       <td class="actions"><button class="btn btn-sm" data-edit-cat="${r[catKey($('#catFKind').value)]}">${B.icon('edit')}تعديل</button></td></tr>`).join('')
-      : '<tr><td colspan="4" class="muted" style="text-align:center;padding:20px">لا توجد بيانات</td></tr>';
+      : `<tr><td colspan="3" class="muted" style="text-align:center;padding:24px">مفيش ${KIND_LABEL[$('#catFKind').value]} لسه في ${esc(specName($('#catFSpec').value))} — ضيف من الفورم.</td></tr>`;
   }
-  const resetCat = () => {
+  function resetCat() {
     const kind = $('#catFKind').value;
     $('#catForm').reset(); $('#catId').value = ''; $('#catKind').value = kind; $('#catKind').disabled = false;
     $('#catSpec').value = $('#catFSpec').value || 'all'; $('#catActive').checked = true;
-    $('#catFormTitle').textContent = 'إضافة'; $('#catDelete').hidden = true; $('#catCodeHint').hidden = kind !== 'dx';
-  };
+    $('#catFormTitle').textContent = 'إضافة لـ ' + specName($('#catSpec').value); $('#catDelete').hidden = true; $('#catCodeHint').hidden = kind !== 'dx';
+  }
   $('#catNew').addEventListener('click', resetCat);
-  ['catFKind', 'catFSpec'].forEach((id) => $('#' + id).addEventListener('change', () => { resetCat(); B.run(null, loadCatalog); }));
   $('#catFText').addEventListener('input', renderCatalog);
   $('#catKind').addEventListener('change', () => { $('#catCodeHint').hidden = $('#catKind').value !== 'dx'; });
   $('#catTable').addEventListener('click', (e) => {
@@ -589,13 +663,15 @@
       const id = $('#catId').value;
       if (id) await B.q(B.db.from(catTable(kind)).update(row).eq(catKey(kind), +id));
       else await B.q(B.db.from(catTable(kind)).insert(row));
-      $('#catFKind').value = kind; resetCat(); await loadCatalog();
+      $('#catFKind').value = kind; $('#catFSpec').value = row.Specialty;
+      if (row.Specialty !== 'all' && !usedSpecs().includes(row.Specialty)) catShowAll = true;
+      await loadCatCounts(); resetCat(); await loadCatalog();
     }, 'تم الحفظ');
   });
   $('#catDelete').addEventListener('click', async (e) => {
     if (!(await B.confirm('حذف العنصر ده من القائمة؟', { danger: true, okText: 'حذف' }))) return;
     const kind = $('#catKind').value;
-    B.run(e.target.closest('button'), async () => { await B.q(B.db.from(catTable(kind)).delete().eq(catKey(kind), +$('#catId').value)); resetCat(); await loadCatalog(); }, 'تم الحذف');
+    B.run(e.target.closest('button'), async () => { await B.q(B.db.from(catTable(kind)).delete().eq(catKey(kind), +$('#catId').value)); await loadCatCounts(); resetCat(); await loadCatalog(); }, 'تم الحذف');
   });
 
   // ------------------------------------------------------------------
@@ -632,8 +708,9 @@
       : '<tr><td colspan="5" class="muted" style="text-align:center;padding:20px">لا توجد أجهزة متسجلة</td></tr>';
     $('#devRoom').innerHTML = '<option value="">—</option>' + rooms.map((r) => `<option>${esc(r.Name)}</option>`).join('');
     const keep = B.$$('#roomsBox input:checked').map((i) => i.value);
-    $('#roomsBox').innerHTML = rooms.length ? rooms.filter((r) => r.IsActive !== false).map((r) => `<label class="check"><input type="checkbox" value="${esc(r.Name)}" ${keep.includes(r.Name) ? 'checked' : ''}>${esc(r.Name)}</label>`).join('')
+    $('#roomsBox').innerHTML = rooms.length ? rooms.filter((r) => r.IsActive !== false).map((r) => `<label class="check" data-dept="${esc(r.Department || '')}"><input type="checkbox" value="${esc(r.Name)}" ${keep.includes(r.Name) ? 'checked' : ''}>${esc(r.Name)}</label>`).join('')
       : '<span class="small muted">أضف العيادات من "العيادات والأجهزة"</span>';
+    if ($('#deptAll')) syncClinicPick();
   }
   const resetRoom = () => { $('#roomForm').reset(); $('#roomId').value = ''; $('#roomActive').checked = true; $('#roomFormTitle').textContent = 'عيادة / غرفة جديدة'; $('#roomDelete').hidden = true; };
   const resetDev = () => { $('#devForm').reset(); $('#devId').value = ''; $('#devActive').checked = true; setConn('serial'); $('#devFormTitle').textContent = 'جهاز جديد'; $('#devDelete').hidden = true; };

@@ -966,3 +966,39 @@ details.adv summary { cursor: pointer; font-weight: 700; color: var(--heading); 
 .icon-tile { width: 72px; height: 72px; border-radius: 18px; overflow: hidden; box-shadow: 0 6px 16px rgba(0, 0, 0, .35); background: #fff; }
 .icon-tile img, .icon-tile canvas { width: 100%; height: 100%; display: block; object-fit: cover; }
 .icon-name { color: #fff; font-size: 12px; max-width: 130px; text-align: center; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* specialty cards (catalog) */
+.spec-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); gap: 10px; }
+.spec-card { display: grid; grid-template-columns: auto 1fr auto auto; align-items: center; gap: 12px; text-align: start; padding: 14px; border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--panel); cursor: pointer; font: inherit; color: inherit; transition: border-color .15s, box-shadow .15s; }
+.spec-card:hover { border-color: var(--iris-600); }
+.spec-card:focus-visible { outline: 2px solid var(--iris-600); outline-offset: 2px; }
+.spec-card .sc-ic { width: 42px; height: 42px; border-radius: 12px; display: grid; place-items: center; background: var(--iris-50); color: var(--iris-600); }
+.spec-card .sc-ic svg { width: 22px; height: 22px; }
+.spec-card .sc-txt { min-width: 0; }
+.spec-card .sc-txt b { display: block; font-size: 15px; }
+.spec-card .sc-txt small { display: block; color: var(--muted); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.spec-card .sc-num { text-align: center; line-height: 1.1; }
+.spec-card .sc-num b { display: block; font-size: 18px; font-variant-numeric: tabular-nums; }
+.spec-card .sc-num small { color: var(--muted); font-size: 11px; }
+.spec-card.shared { border-style: dashed; }
+.spec-card.on { background: var(--ink); border-color: var(--ink); color: #fff; box-shadow: 0 8px 22px rgba(11, 34, 57, .22); }
+.spec-card.on .sc-ic { background: rgba(255, 255, 255, .12); color: #fff; }
+.spec-card.on small { color: #A9BCCD; }
+.seg-tabs { display: flex; gap: 6px; flex-wrap: wrap; border-bottom: 1px solid var(--line); padding-bottom: 10px; }
+.seg-tabs .seg { border: 1px solid var(--line); background: var(--panel); border-radius: 999px; padding: 6px 12px; font: inherit; font-size: 13px; cursor: pointer; color: inherit; }
+.seg-tabs .seg.on { background: var(--iris-600); border-color: var(--iris-600); color: #fff; }
+.seg-tabs .seg .count { opacity: .75; margin-inline-start: 4px; }
+/* clinic picker (users) */
+.clinic-pick { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
+.clinic-card { position: relative; display: grid; grid-template-columns: auto 1fr; grid-template-rows: auto auto; column-gap: 10px; align-items: center; padding: 10px 12px; padding-inline-end: 30px; border: 1.5px solid var(--line); border-radius: 12px; cursor: pointer; background: var(--panel); }
+.clinic-card input { position: absolute; opacity: 0; pointer-events: none; }
+.clinic-card .cc-ic { grid-row: 1 / 3; width: 34px; height: 34px; border-radius: 10px; display: grid; place-items: center; background: var(--iris-50); color: var(--iris-600); }
+.clinic-card .cc-ic svg { width: 18px; height: 18px; }
+.clinic-card b { min-width: 0; line-height: 1.3; }
+.clinic-card small { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.clinic-card b { font-size: 13.5px; }
+.clinic-card small { color: var(--muted); font-size: 11.5px; }
+.clinic-card:has(input:checked) .cc-ic { background: var(--iris-600); color: #fff; }
+.clinic-card:has(input:checked) { border-color: var(--iris-600); background: var(--iris-50); box-shadow: inset 0 0 0 1px var(--iris-600); }
+.clinic-card:has(input:checked)::after { content: "✓"; position: absolute; top: calc(50% - 10px); inset-inline-end: 10px; width: 20px; height: 20px; border-radius: 50%; background: var(--iris-600); color: #fff; font-size: 12px; display: grid; place-items: center; }
+.clinic-card:has(input:focus-visible) { outline: 2px solid var(--iris-600); outline-offset: 2px; }
+.clinic-card.all { border-style: dashed; }

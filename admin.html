@@ -96,7 +96,13 @@
   <!-- Diagnosis & orders catalogs -->
   <section data-pane="catalog" class="stack" hidden>
     <div class="callout warn" id="catMissing" hidden>جداول التشخيص والطلبات محتاجة ملف <b>007_license_access_catalogs.sql</b> يتشغل في Supabase.</div>
-    <div class="split">
+    <div class="panel">
+      <div class="panel-head"><div class="panel-title"><span data-i="stethoscope"></span>اختار العيادة</div>
+        <button type="button" class="btn btn-ghost btn-sm" id="catMore" data-i="plus">تخصصات تانية</button></div>
+      <div class="panel-body"><div class="spec-grid" id="specGrid"></div>
+        <div class="small muted" style="margin-top:10px">كل كارت فيه التشخيصات والطلبات بتاعة التخصص ده بس، ودكتور العيادة دي مش هيشوف غيرها. كارت "مشترك" بيظهر في كل العيادات.</div></div>
+    </div>
+    <div class="split" id="catWork">
       <form class="panel sticky-side" id="catForm" autocomplete="off">
         <div class="panel-head"><div class="panel-title" id="catFormTitle">إضافة</div><button type="button" class="btn btn-ghost btn-sm" id="catNew" data-i="plus">جديد</button></div>
         <div class="panel-body stack">
@@ -114,14 +120,13 @@
         <div class="panel-foot"><button type="button" class="btn btn-danger" id="catDelete" hidden data-i="trash">حذف</button><button class="btn btn-primary" type="submit" data-i="save">حفظ</button></div>
       </form>
       <div class="panel">
-        <div class="panel-head"><div class="panel-title"><span data-i="list"></span>القوائم <span class="count" id="catCount">0</span></div>
-          <div class="row" style="gap:6px">
-            <select class="select" id="catFKind" style="width:auto"><option value="dx">التشخيصات</option><option value="scans">الفحوصات والأشعة</option><option value="labs">التحاليل</option><option value="surgery">العمليات</option><option value="procedure">الإجراءات والجلسات</option></select>
-            <select class="select" id="catFSpec" style="width:auto"></select>
-            <input class="input" id="catFText" placeholder="بحث" style="width:160px">
-          </div></div>
-        <div class="panel-body flush"><div class="table-wrap"><table class="table cards" id="catTable"><thead><tr><th>الكود</th><th>الاسم</th><th>التخصص</th><th></th></tr></thead><tbody></tbody></table></div></div>
-        <div class="panel-body small muted">الدكتور بيشوف القوايم دي في ملف الكشف (التشخيص) وفي طلبات الفحوصات والتحاليل والعمليات، حسب تخصص القسم. التخصص "كل التخصصات" بيظهر في الكل.</div>
+        <div class="panel-head"><div class="panel-title"><span id="catSpecIcon"></span><span id="catSpecName">القوائم</span> <span class="count" id="catCount">0</span></div>
+          <input class="input" id="catFText" placeholder="بحث بالاسم أو الكود" style="width:180px"></div>
+        <div class="panel-body" style="padding-bottom:0"><div class="seg-tabs" id="catKinds" role="tablist"></div>
+          <select id="catFKind" hidden><option value="dx"></option><option value="scans"></option><option value="labs"></option><option value="surgery"></option><option value="procedure"></option></select>
+          <select id="catFSpec" hidden></select></div>
+        <div class="panel-body flush"><div class="table-wrap"><table class="table cards" id="catTable"><thead><tr><th>الكود</th><th>الاسم</th><th></th></tr></thead><tbody></tbody></table></div></div>
+        <div class="panel-body small muted">الدكتور بيشوف القوايم دي في ملف الكشف (التشخيص) وفي طلبات الفحوصات والتحاليل والعمليات.</div>
       </div>
     </div>
   </section>
@@ -293,6 +298,9 @@
           <div class="field"><label for="uPassword" id="uPasswordLbl">كلمة المرور<span class="req">*</span></label><input class="input ltr" id="uPassword" type="password" autocomplete="new-password" placeholder="6 أحرف على الأقل"></div>
         </div>
         <div class="field"><label for="uFullName">الاسم الكامل<span class="req">*</span></label><input class="input" id="uFullName" placeholder="د. أحمد محمود"></div>
+        <div class="field"><span class="label">العيادة اللي بيشتغل فيها</span>
+          <div class="clinic-pick" id="deptsBox"></div>
+          <div class="small muted" id="deptsHint">اختار عيادة أو أكتر. المستخدم هيشوف مرضى وكشوفات وتشخيصات العيادات دي بس.</div></div>
         <div class="grid g-2">
           <div class="field"><label for="uRole">الدور</label>
             <select class="select" id="uRole">
@@ -303,7 +311,8 @@
             <select class="select" id="uScope"><option>كشوفات وفحوصات</option><option>كشوفات فقط</option><option>فحوصات فقط</option></select></div>
         </div>
         <div class="field"><label for="uTitle">الدرجة / التخصص</label><input class="input" id="uTitle" placeholder="استشاري جراحة الشبكية"></div>
-        <div class="field"><span class="label">الشاشات المسموح بها</span>
+        <details class="adv" id="scrDetails"><summary>الشاشات المسموح بها <small class="muted" id="scrSummary"></small></summary>
+        <div class="field" style="margin-top:8px"><span class="small muted">بتتحدد لوحدها من الوظيفة، وتقدر تعدلها.</span>
           <div class="row" style="gap:6px" id="screensBox">
             <label class="check"><input type="checkbox" value="reception">الاستقبال</label>
             <label class="check"><input type="checkbox" value="doctor">العيادة</label>
@@ -314,10 +323,8 @@
             <label class="check"><input type="checkbox" value="kiosk">ماكينة الأرقام</label>
             <label class="check"><input type="checkbox" value="admin">الإدارة</label>
           </div></div>
-        <div class="field"><span class="label">الأقسام اللي يشتغل فيها <small class="muted">(لو مش محدد = كل الأقسام)</small></span>
-          <div class="row" style="gap:6px" id="deptsBox"></div>
-          <div class="small muted">الدكتور والاستقبال والكول سنتر بيشوفوا مرضى وحجوزات الأقسام دي بس.</div></div>
-        <div class="field"><span class="label">الغرف اللي يشتغل فيها <small class="muted">(لو مش محدد = كل الغرف)</small></span>
+        </details>
+        <div class="field"><span class="label">الغرف اللي يشتغل فيها <small class="muted">(لو مش محدد = كل غرف عيادته)</small></span>
           <div class="row" style="gap:6px" id="roomsBox"><span class="small muted">أضف العيادات من "العيادات والأجهزة"</span></div></div>
         <label class="check"><input type="checkbox" id="uActive" checked>الحساب مفعّل</label>
       </div>
