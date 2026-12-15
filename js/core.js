@@ -59,6 +59,7 @@
     building: '<rect width="16" height="20" x="4" y="2" rx="2"/><path d="M9 22v-4h6v4"/><path d="M8 6h.01"/><path d="M16 6h.01"/><path d="M12 6h.01"/><path d="M12 10h.01"/><path d="M12 14h.01"/><path d="M16 10h.01"/><path d="M16 14h.01"/><path d="M8 10h.01"/><path d="M8 14h.01"/>',
     flask: '<path d="M9 3h6"/><path d="M10 9V3"/><path d="M14 9V3"/><path d="M10 9 4.5 18.5A2 2 0 0 0 6.2 21.5h11.6a2 2 0 0 0 1.7-3L14 9"/><path d="M7 15h10"/>',
     send: '<path d="m22 2-7 20-4-9-9-4Z"/><path d="M22 2 11 13"/>',
+    settings: '<path d="M20 7h-9"/><path d="M14 17H5"/><circle cx="17" cy="17" r="3"/><circle cx="7" cy="7" r="3"/>',
     undo: '<path d="M3 7v6h6"/><path d="M21 17a9 9 0 0 0-9-9 9 9 0 0 0-6 2.3L3 13"/>',
     play: '<polygon points="6 3 20 12 6 21 6 3"/>',
     stop: '<rect width="14" height="14" x="5" y="5" rx="2"/>',
@@ -352,24 +353,54 @@
     if (mode) localStorage.setItem('begol-theme', mode); else localStorage.removeItem('begol-theme');
     applyTheme();
   };
+  // The owner's look (colours for every clinic). With "force" on, clinics can't use their own colours.
+  B.LOOKS = {
+    bigol:   { name: 'بيجول — أزرق وبنفسجي', primary: '#3550E8', sidebar: '#0B1640', a: '#1D5BFF', b: '#7B2FF7' },
+    teal:    { name: 'تركواز طبي',          primary: '#0E7C86', sidebar: '#0B2239', a: '#0E9AA7', b: '#2563EB' },
+    emerald: { name: 'أخضر زمردي',          primary: '#0F8A5F', sidebar: '#0A2A22', a: '#10B981', b: '#0E7490' },
+    royal:   { name: 'كحلي ملكي',           primary: '#1E40AF', sidebar: '#0A1433', a: '#2563EB', b: '#0EA5E9' },
+    rose:    { name: 'وردي هادي',           primary: '#BE185D', sidebar: '#2A0F1F', a: '#E11D74', b: '#7C3AED' },
+    graphite:{ name: 'رمادي فخم',           primary: '#334155', sidebar: '#0F172A', a: '#475569', b: '#0EA5E9' }
+  };
+  B.look = function () {
+    const L = C.look || {};
+    const base = B.LOOKS[L.palette] || null;
+    return {
+      palette: L.palette || '', force: !!L.force, lock: L.lock || 'clock',
+      primary: L.primary || (base && base.primary) || '', sidebar: L.sidebar || (base && base.sidebar) || '',
+      a: L.a || (base && base.a) || '#1D5BFF', b: L.b || (base && base.b) || '#7B2FF7'
+    };
+  };
   function applyTheme() {
     document.documentElement.setAttribute('data-theme', B.themeMode());
     const r = document.documentElement.style;
-    if (C.primaryColor) {
-      r.setProperty('--iris', C.primaryColor);
+    const L = B.look();
+    const primary = (L.force ? L.primary : (C.primaryColor || L.primary)) || '';
+    const sidebar = (L.force ? L.sidebar : (C.sidebarColor || L.sidebar)) || '';
+    r.setProperty('--brand-a', L.a);
+    r.setProperty('--brand-b', L.b);
+    if (primary) {
+      r.setProperty('--iris', primary);
       const dark = B.themeMode() === 'dark';
-      r.setProperty('--iris-600', dark ? hexMix(C.primaryColor, 'white', 0.45) : hexMix(C.primaryColor, 'black', 0.18));
-      r.setProperty('--iris-50', dark ? hexMix(C.primaryColor, '#0A1724', 0.78) : hexMix(C.primaryColor, 'white', 0.9));
-      r.setProperty('--iris-100', dark ? hexMix(C.primaryColor, '#0A1724', 0.6) : hexMix(C.primaryColor, 'white', 0.78));
-    }
-    if (C.sidebarColor) {
-      r.setProperty('--ink', C.sidebarColor);
-      r.setProperty('--ink-2', hexMix(C.sidebarColor, 'white', 0.07));
-      r.setProperty('--ink-3', hexMix(C.sidebarColor, 'white', 0.14));
+      r.setProperty('--iris-600', dark ? hexMix(primary, 'white', 0.45) : hexMix(primary, 'black', 0.18));
+      r.setProperty('--iris-50', dark ? hexMix(primary, '#0A1724', 0.78) : hexMix(primary, 'white', 0.9));
+      r.setProperty('--iris-100', dark ? hexMix(primary, '#0A1724', 0.6) : hexMix(primary, 'white', 0.78));
+    } else ['--iris', '--iris-600', '--iris-50', '--iris-100'].forEach((k) => r.removeProperty(k));
+    if (sidebar) {
+      r.setProperty('--ink', sidebar);
+      r.setProperty('--ink-2', hexMix(sidebar, 'white', 0.07));
+      r.setProperty('--ink-3', hexMix(sidebar, 'white', 0.14));
       const meta = document.querySelector('meta[name="theme-color"]');
-      if (meta) meta.setAttribute('content', C.sidebarColor);
-    }
+      if (meta) meta.setAttribute('content', sidebar);
+    } else ['--ink', '--ink-2', '--ink-3'].forEach((k) => r.removeProperty(k));
+    document.documentElement.classList.toggle('lock-simple', L.lock === 'simple');
   }
+  B.applyTheme = applyTheme;
+  B.brandColor = function (k) {
+    const L = B.look();
+    if (k === 'sidebar') return (L.force ? L.sidebar : (C.sidebarColor || L.sidebar)) || '#0B2239';
+    return (L.force ? L.primary : (C.primaryColor || L.primary)) || '#0E7C86';
+  };
   B.fillBrand = function (root) {
     B.$$('[data-brand]', root).forEach((el) => {
       const k = el.dataset.brand;
@@ -482,7 +513,8 @@
   };
   const settingsKey = () => C.store('begol-settings') + (B.tenantId() > 1 ? ':t' + B.tenantId() : '');
   B.settingsKey = settingsKey;
-  const OWNER_KEYS = ['iconLabel', 'systemLogo', 'systemMark', 'loginScene', 'systemName', 'systemNameEn', 'appName', 'developer', 'appIcon192', 'appIcon512', 'appIconMaskable', 'appIcon180', 'appIconBg', 'appIconZoom'];
+  const OWNER_KEYS = ['iconLabel', 'systemLogo', 'systemMark', 'loginScene', 'systemName', 'systemNameEn', 'appName', 'developer', 'appIcon192', 'appIcon512', 'appIconMaskable', 'appIcon180', 'appIconBg', 'appIconZoom',
+    'look', 'features', 'featuresByTenant', 'announce'];
   B.OWNER_KEYS = OWNER_KEYS;
   B.loadSettings = async function () {
     try {
@@ -924,7 +956,7 @@
     const a5 = opts.paper === 'A5';
     // margin 0 hides the browser's own date / title / URL lines; the sheet has its own padding
     const pageCss = (opts.ticket ? `@page { size: ${tw}mm auto; margin: 2mm; }` : `@page { size: ${a5 ? 'A5' : 'A4'}; margin: 0; }`)
-      + `:root { --p-accent: ${C.primaryColor || '#0E7C86'}; --p-ink: ${C.sidebarColor || '#0B2239'}; --p-tint: ${hexMix(C.primaryColor || '#0E7C86', 'white', 0.92)};
+      + `:root { --p-accent: ${B.brandColor('primary')}; --p-ink: ${B.brandColor('sidebar')}; --p-tint: ${hexMix(B.brandColor('primary'), 'white', 0.92)};
          --t-w: ${tw - 4}mm; --p-h: ${a5 ? '210mm' : '297mm'}; --p-pad: ${a5 ? '9mm 10mm 8mm' : '14mm 15mm 10mm'}; }`
       + (a5 && !opts.ticket ? `body { font-size: 11px; line-height: 1.55; }
           .lh { grid-template-columns: 1fr; gap: 8px; } .lh-brand svg, .lh-brand img { width: 40px; height: 40px; } .lh .c-name { font-size: 15.5px; }
@@ -1112,9 +1144,32 @@
     { id: 'admin',      href: 'admin.html',      label: 'الإدارة',        icon: 'shield' }
   ];
 
+  // ------------------------------------------------------------------
+  // Features the owner turns on / off for every clinic (or one clinic)
+  // ------------------------------------------------------------------
+  B.FEATURES = [
+    { id: 'callcenter', label: 'الكول سنتر', desc: 'حجز المواعيد بالتليفون وجداول الأطباء', icon: 'phone', screen: 'callcenter' },
+    { id: 'flow', label: 'إدارة الطوابير', desc: 'شاشة متابعة المرضى في المركز', icon: 'activity', screen: 'flow' },
+    { id: 'kiosk', label: 'ماكينة الأرقام', desc: 'سحب أرقام الحضور', icon: 'ticket', screen: 'kiosk' },
+    { id: 'queue', label: 'شاشة الانتظار', desc: 'التليفزيون اللي بينادي الأرقام', icon: 'tv', screen: 'queue' },
+    { id: 'medfile', label: 'الملف الطبي في الاستقبال', desc: 'الاستقبال يشوف ويطبع ملف المريض القديم', icon: 'clipboard' },
+    { id: 'bio', label: 'الدخول بالبصمة', desc: 'فتح البرنامج ببصمة الموبايل', icon: 'key' },
+    { id: 'starter', label: 'المحتوى الجاهز', desc: 'مدير العيادة يحمّل أدوية وروشتات تخصصه', icon: 'sparkles' },
+    { id: 'signup', label: 'طلب حساب جديد', desc: 'رابط "اطلب حساب" في صفحة الدخول', icon: 'user-plus' }
+  ];
+  /** Is a feature on for the current clinic? (clinic exception → all clinics → on) */
+  B.feature = function (id) {
+    const per = ((C.featuresByTenant || {})[String(B.tenantId())] || {});
+    if (id in per) return per[id] !== false;
+    return (C.features || {})[id] !== false;
+  };
+  const SCREEN_FEATURE = {};
+  B.FEATURES.forEach((f) => { if (f.screen) SCREEN_FEATURE[f.screen] = f.id; });
+
   B.can = function (screen) {
     const u = B.user;
     if (!u) return false;
+    if (SCREEN_FEATURE[screen] && !B.feature(SCREEN_FEATURE[screen])) return false;
     const s = B.SCREENS.find((x) => x.id === screen);
     if (s && s.open) return true;
     if (u.IsAdmin) return true;
@@ -1131,7 +1186,66 @@
     return (B.SCREENS.find((s) => s.id === id) || {}).href || 'queue.html';
   };
 
+  // ------------------------------------------------------------------
+  // Fingerprint / face unlock (WebAuthn on this device).
+  // The password logs in once; after that the session stays on this phone and
+  // the app opens only after the phone's own fingerprint / face / screen lock.
+  // ------------------------------------------------------------------
+  const BIO_KEY = () => C.store('begol-bio');
+  const UNLOCK_KEY = 'begol-unlocked';
+  const b64 = (buf) => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  const unb64 = (str) => { const s2 = String(str).replace(/-/g, '+').replace(/_/g, '/'); const bin = atob(s2 + '==='.slice((s2.length + 3) % 4)); return Uint8Array.from(bin, (c) => c.charCodeAt(0)); };
+  const rnd = (n) => crypto.getRandomValues(new Uint8Array(n));
+  B.bio = {
+    async supported() {
+      if (!B.feature('bio')) return false;
+      try {
+        return !!(window.PublicKeyCredential && window.isSecureContext &&
+          await PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable());
+      } catch (e) { return false; }
+    },
+    get() { try { return JSON.parse(localStorage.getItem(BIO_KEY()) || 'null'); } catch (e) { return null; } },
+    on() { return B.feature('bio') && !!(this.get() && this.get().id); },
+    unlocked() { try { return sessionStorage.getItem(UNLOCK_KEY) === '1'; } catch (e) { return true; } },
+    markUnlocked() { try { sessionStorage.setItem(UNLOCK_KEY, '1'); } catch (e) { /* ignore */ } },
+    lockNow() { try { sessionStorage.removeItem(UNLOCK_KEY); } catch (e) { /* ignore */ } },
+    declined(user) { try { return localStorage.getItem(BIO_KEY() + ':no:' + user) === '1'; } catch (e) { return false; } },
+    decline(user) { try { localStorage.setItem(BIO_KEY() + ':no:' + user, '1'); } catch (e) { /* ignore */ } },
+    off() { try { localStorage.removeItem(BIO_KEY()); } catch (e) { /* ignore */ } },
+    /** Registers this phone's fingerprint for the user (asks the phone to confirm). */
+    async enable(me) {
+      const cred = await navigator.credentials.create({ publicKey: {
+        challenge: rnd(32),
+        rp: { name: C.systemName || 'Begol' },
+        user: { id: rnd(16), name: me.Username || 'user', displayName: me.FullName || me.Username || 'user' },
+        pubKeyCredParams: [{ type: 'public-key', alg: -7 }, { type: 'public-key', alg: -257 }],
+        authenticatorSelection: { authenticatorAttachment: 'platform', userVerification: 'required', residentKey: 'discouraged' },
+        timeout: 60000, attestation: 'none'
+      } });
+      if (!cred) throw new Error('لم يتم تفعيل البصمة');
+      localStorage.setItem(BIO_KEY(), JSON.stringify({ id: b64(cred.rawId), user: me.Username || '', name: me.FullName || '', at: new Date().toISOString() }));
+      this.markUnlocked();
+    },
+    /** Asks for the fingerprint; resolves true when the phone confirmed it. */
+    async verify() {
+      const st = this.get(); if (!st) return false;
+      const res = await navigator.credentials.get({ publicKey: {
+        challenge: rnd(32), timeout: 60000, userVerification: 'required',
+        allowCredentials: [{ type: 'public-key', id: unb64(st.id), transports: ['internal'] }]
+      } });
+      if (!res) return false;
+      const flags = new Uint8Array(res.response.authenticatorData)[32];
+      if (!(flags & 0x04)) return false; // the phone did not verify the person
+      this.markUnlocked();
+      return true;
+    }
+  };
+
+  /** Locks the app (fingerprint on): keeps the session, asks for the fingerprint next time. */
+  B.lock = function () { B.bio.lockNow(); location.replace('index.html'); };
+
   B.signOut = async function () {
+    B.bio.lockNow();
     try { await B.db.auth.signOut(); } catch (e) { /* ignore */ }
     location.replace('index.html');
   };
@@ -1196,10 +1310,19 @@
       <nav class="bottom-nav" aria-label="التنقل">${bottom}</nav>`;
     document.body.insertBefore(app, document.body.firstChild);
     app.querySelector('.main').appendChild(page);
-    B.$$('[data-whoami]').forEach((b) => b.addEventListener('click', () => {
-      B.toast(`${u.FullName} — ${roleLabel(u.RoleName)}${u.TenantName ? ' • ' + u.TenantName : ''}`, 'info');
+    B.$$('[data-whoami]').forEach((b) => b.addEventListener('click', async () => {
+      const who = `${u.FullName} — ${roleLabel(u.RoleName)}${u.TenantName ? ' • ' + u.TenantName : ''}`;
+      if (u.RoleName === 'Kiosk' || !(await B.bio.supported())) { B.toast(who, 'info'); return; }
+      const on = B.bio.on();
+      const ok = await B.confirm(on ? 'البرنامج بيفتح على الجهاز ده ببصمتك.' : 'تقدر تخلّي البرنامج يفتح على الجهاز ده ببصمتك (أو وشّك) بدل كلمة المرور.',
+        { title: who, okText: on ? 'إلغاء الدخول بالبصمة' : 'تفعيل الدخول بالبصمة', cancelText: 'إغلاق', danger: on });
+      if (!ok) return;
+      if (on) { B.bio.off(); B.toast('اتلغى الدخول بالبصمة على الجهاز ده', 'success'); return; }
+      try { await B.bio.enable(u); B.toast('اتفعّل الدخول بالبصمة', 'success'); }
+      catch (e) { B.toast('ما اتفعّلتش البصمة — جرّب تاني', 'warn'); }
     }));
     B.$$('[data-logout]').forEach((b) => b.addEventListener('click', async () => {
+      if (B.bio.on()) { B.lock(); return; } // fingerprint on: just lock, it opens again with the fingerprint
       if (await B.confirm('هل تريد تسجيل الخروج من النظام؟', { title: 'تسجيل الخروج', okText: 'خروج' })) B.signOut();
     }));
     const syncThemeIcon = () => B.$$('[data-theme-toggle]').forEach((b) => { b.innerHTML = B.icon(B.themeMode() === 'dark' ? 'sun' : 'moon'); });
@@ -1209,7 +1332,41 @@
     }));
     syncThemeIcon();
     wireInstall();
+    B.renderAnnounce();
   }
+
+  // ------------------------------------------------------------------
+  // The owner's message to every clinic (banner on top of every screen)
+  // ------------------------------------------------------------------
+  B.announceFor = function (a) {
+    a = a || C.announce;
+    if (!a || !a.id || !String(a.text || '').trim()) return null;
+    if (a.until && B.today && a.until < B.today()) return null;
+    if (Array.isArray(a.tenants) && a.tenants.length && !a.tenants.map(String).includes(String(B.tenantId()))) return null;
+    return a;
+  };
+  B.renderAnnounce = function () {
+    const main = document.querySelector('.app .main'); if (!main) return;
+    let bar = document.getElementById('annBar');
+    const a = B.announceFor();
+    let seen = false; try { seen = a && localStorage.getItem('begol-ann:' + a.id) === '1'; } catch (e) { /* ignore */ }
+    if (!a || seen) { if (bar) bar.remove(); return; }
+    if (!bar) { bar = document.createElement('div'); bar.id = 'annBar'; main.insertBefore(bar, main.firstChild); }
+    const lv = ['info', 'warn', 'danger'].includes(a.level) ? a.level : 'info';
+    bar.className = 'ann-bar ann-' + lv;
+    bar.setAttribute('role', lv === 'danger' ? 'alert' : 'status');
+    bar.innerHTML = `${B.icon(lv === 'info' ? 'sparkles' : 'alert')}<div class="ann-text">${a.title ? `<b>${B.esc(a.title)}</b>` : ''}<span>${B.esc(a.text)}</span></div>
+      <button type="button" class="ann-x" aria-label="إخفاء الرسالة">${B.icon('x')}</button>`;
+    bar.querySelector('.ann-x').addEventListener('click', () => { try { localStorage.setItem('begol-ann:' + a.id, '1'); } catch (e) { /* ignore */ } bar.remove(); });
+  };
+  document.addEventListener('begol:settings', () => { if (B.user) B.renderAnnounce(); });
+  // pick up the owner's changes (look, features, message) while the app stays open
+  let lastSettings = Date.now();
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState !== 'visible' || Date.now() - lastSettings < 60000) return;
+    lastSettings = Date.now(); B.loadSettings();
+  });
+  setInterval(() => { if (document.visibilityState === 'visible') { lastSettings = Date.now(); B.loadSettings(); } }, 5 * 60 * 1000);
 
   function roleLabel(r) {
     return ({ Admin: 'مدير النظام', Consultant: 'استشاري', Specialist: 'أخصائي', Resident: 'طبيب نائب',
@@ -1228,6 +1385,10 @@
     try {
       const { data } = await B.db.auth.getSession();
       if (!data.session) {
+        location.replace('index.html?next=' + encodeURIComponent(location.pathname.split('/').pop() || ''));
+        return new Promise(() => {});
+      }
+      if (B.bio.on() && !B.bio.unlocked() && !opts.noLock && !opts.bare) {
         location.replace('index.html?next=' + encodeURIComponent(location.pathname.split('/').pop() || ''));
         return new Promise(() => {});
       }
@@ -1320,8 +1481,48 @@
       });
     });
   }
+  // ------------------------------------------------------------------
+  // Automatic updates: the app checks GitHub for a new version when it opens,
+  // when it comes back to the front and every few minutes. A new version
+  // installs in the background and the page reloads by itself at a safe moment
+  // (nobody typing, no window open). The doctor's visit is kept as a draft.
+  // ------------------------------------------------------------------
   if ('serviceWorker' in navigator && location.protocol !== 'file:') {
-    window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch((e) => console.warn('SW', e)));
+    let lastTyping = 0, pending = false, bar = null;
+    ['input', 'keydown', 'pointerdown'].forEach((ev) => document.addEventListener(ev, () => { lastTyping = Date.now(); }, { capture: true, passive: true }));
+    const busy = () => {
+      const a = document.activeElement;
+      return (a && (a.matches('input:not([type=checkbox]):not([type=radio]):not([type=button]), textarea, select, [contenteditable]'))) ||
+        !!document.querySelector('dialog[open]') || Date.now() - lastTyping < 20000;
+    };
+    const reloadNow = () => { try { sessionStorage.setItem('begol-updated', '1'); } catch (e) { /* ignore */ } location.reload(); };
+    const tryApply = () => {
+      if (!pending) return;
+      if (document.visibilityState === 'hidden' || !busy()) { reloadNow(); return; }
+      if (!bar) {
+        bar = document.createElement('div');
+        bar.className = 'update-bar';
+        bar.innerHTML = `${B.icon('download')}<span>نزلت نسخة جديدة من البرنامج — هتتحدث لوحدها أول ما تخلّص.</span><button type="button" class="btn btn-sm btn-primary">حدّث دلوقتي</button>`;
+        bar.querySelector('button').addEventListener('click', reloadNow);
+        document.body.appendChild(bar);
+      }
+      setTimeout(tryApply, 5000);
+    };
+    try { if (sessionStorage.getItem('begol-updated')) { sessionStorage.removeItem('begol-updated'); setTimeout(() => B.toast('البرنامج اتحدّث لآخر نسخة', 'success'), 800); } } catch (e) { /* ignore */ }
+    window.addEventListener('load', async () => {
+      try {
+        const hadController = !!navigator.serviceWorker.controller;
+        const reg = await navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' });
+        navigator.serviceWorker.addEventListener('controllerchange', () => {
+          if (!hadController || pending) return; // first install: nothing to refresh
+          pending = true; tryApply();
+        });
+        const check = () => reg.update().catch(() => {});
+        document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') check(); else tryApply(); });
+        window.addEventListener('online', check);
+        setInterval(check, 3 * 60 * 1000);
+      } catch (e) { console.warn('SW', e); }
+    });
   }
   window.addEventListener('offline', () => B.toast('انقطع الاتصال بالإنترنت. لن يتم حفظ أي بيانات حتى يعود الاتصال.', 'warn'));
   window.addEventListener('online', () => B.toast('عاد الاتصال بالإنترنت', 'success'));

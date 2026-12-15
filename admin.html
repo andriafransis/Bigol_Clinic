@@ -61,6 +61,7 @@
       <div class="adm-group-label">مالك النظام</div>
       <div class="adm-group-items">
         <button data-tab="tenants"><span data-i="building"></span><b>العيادات والعملاء</b><small>كل عيادة بمرضاها وترخيصها</small></button>
+        <button data-tab="control"><span data-i="sparkles"></span><b>مركز التحكم</b><small>تعديل واحد يوصل لكل العيادات</small></button>
       </div>
     </div>
     <div class="adm-group">
@@ -91,6 +92,100 @@
   </nav>
 
   <!-- Clinics (tenants) — owner only -->
+  <!-- Owner control centre: one change → every clinic -->
+  <section data-pane="control" class="stack" hidden>
+    <div class="cc-intro">
+      <div><b>أي حاجة تعدّلها هنا بتوصل لكل العيادات والمراكز اللي تبعك</b>
+        <p class="muted small" style="margin:2px 0 0">العيادات بتاخد التغيير أول ما حد يفتح البرنامج أو يرجع له، وفي خلال 5 دقايق للي فاتحينه.</p></div>
+    </div>
+    <div class="seg cc-tabs" id="ccTabs" role="tablist">
+      <button type="button" data-cc="look" class="active"><span data-i="sparkles"></span>الشكل والألوان</button>
+      <button type="button" data-cc="features"><span data-i="settings"></span>المميزات</button>
+      <button type="button" data-cc="content"><span data-i="pill"></span>المحتوى الجاهز</button>
+      <button type="button" data-cc="announce"><span data-i="send"></span>رسالة للكل</button>
+    </div>
+
+    <!-- Look -->
+    <div class="panel" data-ccp="look">
+      <div class="panel-body stack">
+        <div class="cc-look">
+          <div class="stack" style="flex:1;min-width:0">
+            <div class="field"><label>اختار ستايل جاهز</label><div class="cc-palettes" id="ccPalettes"></div></div>
+            <div class="grid g-3 cc-colors">
+              <div class="field"><label for="ccPrimary">اللون الأساسي</label><input type="color" class="input" id="ccPrimary"></div>
+              <div class="field"><label for="ccSidebar">لون القائمة الجانبية</label><input type="color" class="input" id="ccSidebar"></div>
+              <div class="field"><label for="ccA">لون التدرّج 1</label><input type="color" class="input" id="ccA"></div>
+              <div class="field"><label for="ccB">لون التدرّج 2</label><input type="color" class="input" id="ccB"></div>
+              <div class="field"><label for="ccLock">شاشة البصمة</label>
+                <select class="select" id="ccLock"><option value="clock">بالساعة والتاريخ</option><option value="simple">بسيطة: الترحيب بس</option></select></div>
+            </div>
+            <label class="toggle-row cc-switch"><input type="checkbox" id="ccForce"><span><b>ثبّت الألوان دي على كل العيادات</b><small>مدير العيادة مش هيقدر يغيّر ألوان عيادته. ولو مقفولة، الألوان دي بتبقى الأساسية والعيادة تقدر تغيّرها.</small></span></label>
+          </div>
+          <div class="cc-phone" id="ccPhone" aria-label="معاينة">
+            <div class="ccp-lock"><i class="ccp-b1"></i><i class="ccp-b2"></i>
+              <div class="ccp-time">١٠:٣٠</div><div class="ccp-hello">صباح الخير، د. أحمد</div>
+              <div class="ccp-fp"><span></span></div></div>
+            <div class="ccp-app"><div class="ccp-side"></div><div class="ccp-body"><i></i><i></i><b></b></div></div>
+          </div>
+        </div>
+        <div class="row" style="justify-content:flex-end;gap:8px">
+          <button type="button" class="btn" id="ccLookReset">رجّع الألوان الأصلية</button>
+          <button type="button" class="btn btn-primary" id="ccLookSave" data-i="check">احفظ لكل العيادات</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Features -->
+    <div class="panel" data-ccp="features" hidden>
+      <div class="panel-body stack">
+        <p class="muted small" style="margin:0">المفتاح بيشغّل الميزة أو يقفلها في كل العيادات. ولو عايز عيادة معينة تختلف، اختارها من "استثناء".</p>
+        <div class="cc-feats" id="ccFeats"></div>
+        <div class="row" style="justify-content:flex-end"><button type="button" class="btn btn-primary" id="ccFeatSave" data-i="check">احفظ لكل العيادات</button></div>
+      </div>
+    </div>
+
+    <!-- Ready content -->
+    <div class="panel" data-ccp="content" hidden>
+      <div class="panel-body stack">
+        <div class="row cc-content-bar">
+          <select class="select" id="ccSpec" aria-label="التخصص" style="width:auto;min-width:170px"></select>
+          <div class="seg" id="ccKind"><button type="button" data-k="med" class="active">الأدوية</button><button type="button" data-k="rx">الروشتات</button><button type="button" data-k="report">قوالب التقارير</button></div>
+          <span class="grow"></span>
+          <button type="button" class="btn" id="ccNewItem" data-i="plus">إضافة</button>
+        </div>
+        <form id="ccItemForm" class="cc-item-form" hidden></form>
+        <div id="ccItems" class="cc-items"></div>
+        <div class="cc-push">
+          <div><b>ابعت المحتوى للعيادات</b><p class="muted small" style="margin:2px 0 0">بيضيف الناقص بس عند كل عيادة فيها التخصص ده. ومش بيمسح ولا يغيّر حاجة عملتها العيادة.</p></div>
+          <div class="row" style="gap:8px;flex-wrap:wrap">
+            <button type="button" class="btn" id="ccPushSpec" data-i="send">ابعت التخصص ده</button>
+            <button type="button" class="btn btn-primary" id="ccPushAll" data-i="send">ابعت كل التخصصات</button>
+          </div>
+          <div id="ccPushResult"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Announcement -->
+    <div class="panel" data-ccp="announce" hidden>
+      <div class="panel-body stack">
+        <div class="field"><label for="ccAnnTitle">العنوان (اختياري)</label><input class="input" id="ccAnnTitle" maxlength="80" placeholder="مثلاً: ميزة جديدة"></div>
+        <div class="field"><label for="ccAnnText">الرسالة <span class="req">*</span></label><textarea class="textarea" id="ccAnnText" rows="3" maxlength="400" placeholder="مثلاً: نزل الملف الطبي في شاشة الاستقبال — جرّبوه وقولولنا رأيكم."></textarea></div>
+        <div class="grid g-3">
+          <div class="field"><label for="ccAnnLevel">النوع</label><select class="select" id="ccAnnLevel"><option value="info">معلومة</option><option value="warn">تنبيه</option><option value="danger">مهم جداً</option></select></div>
+          <div class="field"><label for="ccAnnUntil">تختفي بعد يوم (اختياري)</label><input type="date" class="input" id="ccAnnUntil"></div>
+          <div class="field"><label for="ccAnnWho">تظهر لـ</label><select class="select" id="ccAnnWho"><option value="all">كل العيادات</option><option value="some">عيادات معينة</option></select></div>
+        </div>
+        <div class="cc-ann-tenants" id="ccAnnTenants" hidden></div>
+        <div class="field"><label>المعاينة</label><div id="ccAnnPreview"></div></div>
+        <div class="row" style="justify-content:flex-end;gap:8px">
+          <button type="button" class="btn" id="ccAnnOff" data-i="x">شيل الرسالة</button>
+          <button type="button" class="btn btn-primary" id="ccAnnSend" data-i="send">ابعت للعيادات</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
   <section data-pane="tenants" class="stack" hidden>
     <div class="callout" id="tnSetup" hidden></div>
     <div class="callout warn" id="tnMissing" hidden>العيادات المنفصلة محتاجة ملف <b>009_clinics_workspaces.sql</b> يتشغل في Supabase.</div>

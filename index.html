@@ -21,6 +21,30 @@
   <script src="js/pages/login.js" defer></script>
 </head>
 <body>
+  <!-- Fingerprint lock screen (shown when the app opens and the fingerprint is on) -->
+  <div class="lock" id="bioScreen" hidden>
+    <div class="lock-bg" aria-hidden="true"><i class="blob b1"></i><i class="blob b2"></i><i class="blob b3"></i><i class="pix"></i></div>
+    <header class="lock-top">
+      <img class="lock-mark" data-sys-mark src="assets/bigol-mark.png" alt="">
+      <span class="lock-sys" data-brand="systemName">بيجول</span>
+    </header>
+    <div class="lock-mid">
+      <div class="lock-time" id="lockTime">--:--</div>
+      <div class="lock-date" id="lockDate"></div>
+      <div class="lock-hello" id="lockHello"></div>
+      <div class="lock-clinic" data-brand="clinicName"></div>
+    </div>
+    <div class="lock-bottom">
+      <p class="lock-err" id="lockErr" role="alert" hidden></p>
+      <button type="button" class="fp" id="btnBio" aria-label="الدخول بالبصمة">
+        <span class="fp-ring" aria-hidden="true"></span>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 10a2 2 0 0 0-2 2c0 1.02-.1 2.51-.26 4"/><path d="M14 13.12c0 2.38 0 6.38-1 8.88"/><path d="M17.29 21.02c.12-.6.43-2.3.5-3.02"/><path d="M2 12a10 10 0 0 1 18-6"/><path d="M2 16h.01"/><path d="M21.8 16c.2-2 .131-5.354 0-6"/><path d="M5 19.5C5.5 18 6 15 6 12a6 6 0 0 1 .34-2"/><path d="M8.65 22c.21-.66.45-1.32.57-2"/><path d="M9 6.8a6 6 0 0 1 9 5.2v2"/></svg>
+      </button>
+      <span class="fp-hint" id="fpHint">المس الحساس أو اضغط هنا للدخول</span>
+      <button type="button" class="lock-alt" id="btnPwInstead">الدخول بكلمة المرور أو بحساب تاني</button>
+    </div>
+  </div>
+
   <div class="login">
     <section class="login-art" aria-hidden="true" data-login-scene>
       <img class="big-mark" data-sys-mark hidden alt="">
@@ -37,7 +61,7 @@
       </div>
       <div style="position:relative">
         <h1 data-brand="clinicName" data-brand-empty="نظام إدارة العيادات"></h1>
-        <p>الاستقبال والعيادة والقطرات والكول سنتر في نظام واحد، من الكمبيوتر أو الموبايل.</p>
+        <p>الاستقبال والعيادة والمواعيد والكول سنتر في نظام واحد، من الكمبيوتر أو الموبايل.</p>
       </div>
     </section>
 
@@ -52,8 +76,9 @@
           <span class="brand-name" data-brand="systemName" data-sys-fallback>بيجول</span>
           <span class="brand-sub" data-brand="clinicName" data-brand-empty="نظام إدارة العيادات"></span>
         </div>
-        <h2>تسجيل الدخول</h2>
-        <p class="muted" style="margin-bottom:22px">ادخل باسم المستخدم وكلمة المرور الخاصين بك.</p>
+        <div class="login-sheet">
+        <h2 class="login-pw-only">تسجيل الدخول</h2>
+        <p class="muted login-pw-only" style="margin-bottom:22px">ادخل باسم المستخدم وكلمة المرور الخاصين بك.</p>
 
         <div id="alertBox" class="callout danger" role="alert" hidden style="margin-bottom:16px"></div>
 
@@ -74,8 +99,9 @@
           <button type="submit" class="btn btn-primary btn-lg btn-block" id="btnSubmit">دخول</button>
         </form>
 
-        <p class="small" style="margin-top:20px">مستخدم جديد؟ <a href="signup.html">اطلب حساب</a> وهيتفعّل بعد موافقة الإدارة.</p>
+        <p class="small login-pw-only signup-link" style="margin-top:20px">مستخدم جديد؟ <a href="signup.html">اطلب حساب</a> وهيتفعّل بعد موافقة الإدارة.</p>
         <p class="faint small" style="margin-top:20px">تطوير وبرمجة <span data-brand="developer">آندي (Andy)</span></p>
+        </div>
       </div>
     </section>
   </div>

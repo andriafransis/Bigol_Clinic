@@ -6,7 +6,7 @@
  * - Supabase API / auth / storage requests are NEVER cached (patient data stays on the server).
  * Bump VERSION on every release that changes the app shell.
  */
-const VERSION = 'begol-v3.12.0';
+const VERSION = 'begol-v3.16.0';
 const SHELL = [
   './', './index.html', './reception.html', './doctor.html', './dilation.html', './callcenter.html', './queue.html', './admin.html', './kiosk.html',
   './css/app.css', './js/config.js', './js/core.js', './js/lists.js',
@@ -16,7 +16,10 @@ const SHELL = [
 ];
 
 self.addEventListener('install', (event) => {
-  event.waitUntil(caches.open(VERSION).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));
+  // cache: 'reload' → take the files straight from the server, never from the browser's HTTP cache
+  event.waitUntil(caches.open(VERSION)
+    .then((c) => c.addAll(SHELL.map((u) => new Request(u, { cache: 'reload' }))))
+    .then(() => self.skipWaiting()));
 });
 
 self.addEventListener('activate', (event) => {
@@ -24,6 +27,11 @@ self.addEventListener('activate', (event) => {
     caches.keys().then((keys) => Promise.all(keys.filter((k) => k !== VERSION).map((k) => caches.delete(k))))
       .then(() => self.clients.claim())
   );
+});
+
+// the page can ask which version is running
+self.addEventListener('message', (event) => {
+  if (event.data === 'version' && event.source) event.source.postMessage({ version: VERSION });
 });
 
 self.addEventListener('fetch', (event) => {
@@ -40,7 +48,7 @@ self.addEventListener('fetch', (event) => {
   // Our own pages & files → network first, so a new deploy is picked up immediately; cache when offline
   if (req.mode === 'navigate' || sameOrigin) {
     event.respondWith(
-      fetch(req).then((res) => {
+      fetch(req.mode === 'navigate' ? req.url : req, { cache: 'no-cache', credentials: 'same-origin' }).then((res) => {
         if (res.ok) { const copy = res.clone(); caches.open(VERSION).then((c) => c.put(req, copy)); }
         return res;
       }).catch(() => caches.match(req, { ignoreSearch: true })

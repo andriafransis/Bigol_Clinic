@@ -36,7 +36,7 @@
   }
   // Which clinic am I editing? Prices, medicines, insurance, users… always belong to ONE clinic.
   // The owner can switch the clinic right here (no "general" list for everybody).
-  const SHARED_TABS = { catalog: 'مشترك لكل العيادات (المالك بس بيعدّله)', tenants: '' };
+  const SHARED_TABS = { catalog: 'مشترك لكل العيادات (المالك بس بيعدّله)', tenants: '', control: '' };
   let scopeList = null;
   async function renderScope(tab) {
     const box = $('#admScope');
@@ -72,6 +72,7 @@
     if (tab === 'tenants') B.run(null, loadTenants);
     if (tab === 'rooms') B.run(null, loadRooms);
     if (tab === 'starter') B.run(null, loadStarter);
+    if (tab === 'control') B.run(null, loadControl);
     if (tab === 'catalog') { renderSpecGrid(); resetCat(); B.run(null, async () => { await loadCatCounts(); await loadCatalog(); }); }
     if (tab === 'patients' && !ptLoaded) { ptLoaded = true; B.run(null, loadPatients); }
     if (tab === 'reports' && !reportLoaded) { reportLoaded = true; B.run(null, loadReport); }
@@ -1757,11 +1758,11 @@
     // are the isolation updates (009 → 014) installed in Supabase?
     try {
       const st = await B.rpc('begol_setup_status');
-      const miss = [!st.isolation && '009', !st.cleanup && '011', !st.ownName && '013', !st.starter && '015'].filter(Boolean);
+      const miss = [!st.isolation && '009', !st.cleanup && '011', !st.ownName && '013', !st.starter && '015', !st.control && '016'].filter(Boolean);
       $('#tnSetup').hidden = false;
       $('#tnSetup').className = 'callout ' + (miss.length ? 'warn' : 'success');
-      $('#tnSetup').innerHTML = miss.length ? `ملفات لسه ما اتشغلتش في Supabase: <b>${miss.join('، ')}</b>. ${miss.some((x) => x !== '015') ? 'من غيرها العيادات ممكن تشوف بيانات بعض.' : 'من غيره المحتوى الجاهز لكل تخصص مش هيشتغل.'}`
-        : `${B.icon('check')} كل عيادة معزولة: بياناتها وجداولها ليها لوحدها (التحديثات لحد 015 متشغلة).`;
+      $('#tnSetup').innerHTML = miss.length ? `ملفات لسه ما اتشغلتش في Supabase: <b>${miss.join('، ')}</b>. ${miss.some((x) => !['015', '016'].includes(x)) ? 'من غيرها العيادات ممكن تشوف بيانات بعض.' : 'من غيرها المحتوى الجاهز ومركز التحكم مش هيشتغلوا.'}`
+        : `${B.icon('check')} كل عيادة معزولة: بياناتها وجداولها ليها لوحدها (التحديثات لحد 016 متشغلة).`;
     } catch (e) {
       $('#tnSetup').hidden = false; $('#tnSetup').className = 'callout warn';
       $('#tnSetup').innerHTML = 'شغّل ملف <b>014_clinic_tables_view.sql</b> في Supabase عشان البرنامج يقدر يتأكد إن العيادات معزولة.';
@@ -1887,7 +1888,7 @@
   B.run(null, async () => {
     const n = await B.q(B.db.from('Medications').select('MedicationID', { count: 'exact', head: true })).catch(() => null);
     const ownerHome = me.IsSuperAdmin && Number(me.TenantID || 1) === Number(me.HomeTenantID || 1);
-    if (n === 0 && !ownerHome) $('#starterMissing').hidden = false;
+    if (n === 0 && !ownerHome && B.feature('starter')) $('#starterMissing').hidden = false;
   });
   const checkName = () => { $('#nameMissing').hidden = !CAN_BRAND || !!String(C.clinicName || '').trim(); };
   checkName(); document.addEventListener('begol:settings', checkName);
@@ -1896,9 +1897,250 @@
     setTimeout(() => { const f = $('#bClinic'); if (f) { f.scrollIntoView({ behavior: 'smooth', block: 'center' }); f.focus(); } }, 150);
   });
 
+  if (!B.feature('starter') && !me.IsSuperAdmin) { const t = document.querySelector('#adminTabs [data-tab="starter"]'); if (t) t.hidden = true; }
+
+  // ==================================================================
+  // Owner control centre — one change reaches every clinic
+  // ==================================================================
+  let ccTenants = [], ccLoaded = false;
+  const ccG = () => window.BEGOL_CONFIG;
+  async function saveGlobal(patch, okMsg) {
+    let data;
+    try { data = await B.rpc('owner_save_global', { p_data: patch }); }
+    catch (e) {
+      if (/owner_save_global|function|schema cache/i.test(String(e.message || e))) throw new Error('شغّل ملف 016_owner_control_center.sql في Supabase الأول');
+      throw e;
+    }
+    Object.keys(patch).forEach((k) => { C[k] = patch[k]; });
+    B.applyTheme(); B.renderAnnounce();
+    await B.loadSettings();
+    if (okMsg) B.toast(okMsg, 'success');
+    return data;
+  }
+  async function loadControl() {
+    if (!ccLoaded) {
+      ccLoaded = true;
+      try { ccTenants = ((await B.rpc('owner_list_tenants')) || []).filter((t) => Number(t.TenantID) !== Number(me.HomeTenantID || 1)); } catch (e) { ccTenants = []; }
+      initLook(); initFeatures(); initContent(); initAnnounce();
+    }
+  }
+  $('#ccTabs').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-cc]'); if (!b) return;
+    B.$$('#ccTabs [data-cc]').forEach((x) => x.classList.toggle('active', x === b));
+    B.$$('[data-ccp]').forEach((p2) => { p2.hidden = p2.dataset.ccp !== b.dataset.cc; });
+  });
+
+  // ---- look ----
+  function initLook() {
+    const L = B.look();
+    let cur = { ...L };
+    const box = $('#ccPalettes');
+    box.innerHTML = Object.entries(B.LOOKS).map(([id, p2]) => `<button type="button" class="cc-pal" data-pal="${id}">
+      <span class="sw" style="background:linear-gradient(135deg,${p2.a},${p2.b})"></span><span class="sw2" style="background:${p2.sidebar}"></span><span>${esc(p2.name)}</span></button>`).join('');
+    const put = () => {
+      $('#ccPrimary').value = cur.primary || '#0E7C86'; $('#ccSidebar').value = cur.sidebar || '#0B2239';
+      $('#ccA').value = cur.a; $('#ccB').value = cur.b; $('#ccLock').value = cur.lock || 'clock'; $('#ccForce').checked = !!cur.force;
+      B.$$('.cc-pal', box).forEach((x) => x.classList.toggle('active', x.dataset.pal === cur.palette));
+      const ph = $('#ccPhone');
+      ph.style.setProperty('--pa', cur.a); ph.style.setProperty('--pb', cur.b);
+      ph.style.setProperty('--pp', cur.primary || '#0E7C86'); ph.style.setProperty('--ps', cur.sidebar || '#0B2239');
+      ph.classList.toggle('simple', cur.lock === 'simple');
+    };
+    box.addEventListener('click', (e) => {
+      const b = e.target.closest('[data-pal]'); if (!b) return;
+      const p2 = B.LOOKS[b.dataset.pal];
+      cur = { ...cur, palette: b.dataset.pal, primary: p2.primary, sidebar: p2.sidebar, a: p2.a, b: p2.b }; put();
+    });
+    [['ccPrimary', 'primary'], ['ccSidebar', 'sidebar'], ['ccA', 'a'], ['ccB', 'b']].forEach(([id, k]) =>
+      $('#' + id).addEventListener('input', (e) => { cur[k] = e.target.value; cur.palette = ''; put(); }));
+    $('#ccLock').addEventListener('change', (e) => { cur.lock = e.target.value; put(); });
+    $('#ccForce').addEventListener('change', (e) => { cur.force = e.target.checked; });
+    $('#ccLookSave').addEventListener('click', (e) => B.run(e.currentTarget, () =>
+      saveGlobal({ look: { palette: cur.palette, primary: cur.primary, sidebar: cur.sidebar, a: cur.a, b: cur.b, lock: cur.lock, force: cur.force } },
+        'اتحفظ الشكل — هيظهر في كل العيادات')));
+    $('#ccLookReset').addEventListener('click', async (e) => {
+      if (!(await B.confirm('ترجع الألوان الأصلية في كل العيادات؟ أي عيادة ليها ألوانها الخاصة هتفضل زي ما هي.', { okText: 'رجّع' }))) return;
+      B.run(e.currentTarget, async () => { await saveGlobal({ look: {} }, 'رجعت الألوان الأصلية'); cur = B.look(); put(); });
+    });
+    put();
+  }
+
+  // ---- features ----
+  function initFeatures() {
+    const glob = { ...(C.features || {}) };
+    const per = JSON.parse(JSON.stringify(C.featuresByTenant || {}));
+    const tName = (id) => (ccTenants.find((t) => String(t.TenantID) === String(id)) || {}).Name || ('عيادة ' + id);
+    const render = () => {
+      $('#ccFeats').innerHTML = B.FEATURES.map((f) => {
+        const on = glob[f.id] !== false;
+        const ex = Object.entries(per).filter(([, v]) => v && f.id in v).map(([tid, v]) => ({ tid, on: v[f.id] !== false }));
+        return `<article class="cc-feat" data-f="${f.id}">
+          <div class="cc-feat-top"><span class="ic">${B.icon(f.icon)}</span>
+            <div class="grow"><b>${esc(f.label)}</b><small>${esc(f.desc)}</small></div>
+            <label class="toggle" title="كل العيادات"><input type="checkbox" data-glob ${on ? 'checked' : ''}><span></span></label></div>
+          <div class="cc-ex">${ex.map((x) => `<span class="cc-chip ${x.on ? 'on' : 'off'}">${esc(tName(x.tid))}: ${x.on ? 'شغالة' : 'مقفولة'}<button type="button" data-unex="${x.tid}" aria-label="شيل الاستثناء">${B.icon('x')}</button></span>`).join('')}
+            ${ccTenants.length ? `<select class="select select-sm" data-addex aria-label="استثناء لعيادة"><option value="">+ استثناء لعيادة…</option>${ccTenants.filter((t) => !ex.some((x) => x.tid === String(t.TenantID))).map((t) => `<option value="${t.TenantID}">${esc(t.Name)}</option>`).join('')}</select>` : ''}
+          </div></article>`;
+      }).join('');
+    };
+    $('#ccFeats').addEventListener('change', (e) => {
+      const card = e.target.closest('[data-f]'); if (!card) return;
+      const f = card.dataset.f;
+      if (e.target.matches('[data-glob]')) { glob[f] = e.target.checked; render(); }
+      if (e.target.matches('[data-addex]') && e.target.value) {
+        const tid = e.target.value; per[tid] = per[tid] || {}; per[tid][f] = !(glob[f] !== false); render();
+      }
+    });
+    $('#ccFeats').addEventListener('click', (e) => {
+      const b = e.target.closest('[data-unex]'); if (!b) return;
+      const f = b.closest('[data-f]').dataset.f;
+      delete (per[b.dataset.unex] || {})[f];
+      if (per[b.dataset.unex] && !Object.keys(per[b.dataset.unex]).length) delete per[b.dataset.unex];
+      render();
+    });
+    $('#ccFeatSave').addEventListener('click', (e) => B.run(e.currentTarget, () =>
+      saveGlobal({ features: glob, featuresByTenant: per }, 'اتحفظت المميزات لكل العيادات')));
+    render();
+  }
+
+  // ---- ready content (StarterContent) ----
+  function initContent() {
+    let rows = [], kind = 'med', editing = null;
+    const specs = Object.entries(SPEC).filter(([, v]) => v && v.label);
+    $('#ccSpec').innerHTML = specs.map(([id, v]) => `<option value="${id}">${esc(v.label)}</option>`).join('');
+    const spec = () => $('#ccSpec').value;
+    async function load() {
+      $('#ccItems').innerHTML = '<div class="skeleton"></div>';
+      try { rows = await B.q(B.db.from('StarterContent').select('*').eq('Specialty', spec()).order('SortOrder')); }
+      catch (e) { $('#ccItems').innerHTML = `<div class="callout warn">${B.icon('alert')}<div>شغّل ملف <b class="ltr">015_specialty_content.sql</b> في Supabase الأول.</div></div>`; return; }
+      render();
+    }
+    const medsText = (meds) => (meds || []).map((m) => [m.name, m.dose, m.dur, m.inst].map((x) => x || '').join(' | ')).join('\n');
+    function render() {
+      const list = rows.filter((r) => r.Kind === kind);
+      $('#ccItems').innerHTML = list.length ? list.map((r) => {
+        const b = r.Body || {};
+        const sub = kind === 'med' ? [b.Category, b.DefaultDose, b.Instructions].filter(Boolean).join(' • ')
+          : kind === 'rx' ? (b.meds || []).map((m) => m.name).join('، ')
+          : `${({ scans: 'الفحوصات', laser: 'الليزر', surgery: 'العمليات' })[b.Form] || b.Form} • ${b.Proc || ''}`;
+        return `<div class="cc-item"><div class="grow"><b class="${kind === 'med' ? 'ltr' : ''}">${esc(r.Title)}</b><small>${esc(sub)}</small></div>
+          <button type="button" class="btn-icon" data-edit="${r.ItemID}" aria-label="تعديل">${B.icon('edit')}</button>
+          <button type="button" class="btn-icon" data-del="${r.ItemID}" aria-label="حذف">${B.icon('trash')}</button></div>`;
+      }).join('') : `<div class="empty">${B.icon('clipboard')}<div class="e-title">مفيش حاجة هنا لسه</div><p>دوس "إضافة" عشان تضيف أول عنصر للتخصص ده.</p></div>`;
+      $('#ccPushSpec').textContent = 'ابعت ' + ((SPEC[spec()] || {}).label || 'التخصص ده');
+    }
+    function openForm(r) {
+      editing = r || null;
+      const b = (r && r.Body) || {};
+      const f = $('#ccItemForm');
+      f.hidden = false;
+      f.innerHTML = (kind === 'med' ? `
+        <div class="grid g-2"><div class="field"><label>اسم الدواء التجاري <span class="req">*</span></label><input class="input ltr" name="TradeName" value="${esc(b.TradeName || '')}" required></div>
+        <div class="field"><label>النوع</label><input class="input" name="Category" value="${esc(b.Category || '')}" placeholder="مضاد حيوي"></div>
+        <div class="field"><label>الجرعة</label><input class="input" name="DefaultDose" value="${esc(b.DefaultDose || '')}" placeholder="قرص مرتين يومياً"></div>
+        <div class="field"><label>تعليمات</label><input class="input" name="Instructions" value="${esc(b.Instructions || '')}" placeholder="بعد الأكل"></div></div>`
+        : kind === 'rx' ? `
+        <div class="field"><label>اسم الروشتة <span class="req">*</span></label><input class="input" name="Title" value="${esc((r && r.Title) || '')}" required placeholder="بعد الخلع"></div>
+        <div class="field"><label>الأدوية — كل دواء في سطر: الاسم | الجرعة | المدة | تعليمات</label>
+          <textarea class="textarea ltr" name="meds" rows="5" placeholder="Augmentin 1g | قرص مرتين يومياً | 5 أيام | بعد الأكل">${esc(medsText(b.meds))}</textarea></div>`
+        : `
+        <div class="grid g-2"><div class="field"><label>اسم القالب <span class="req">*</span></label><input class="input" name="Title" value="${esc((r && r.Title) || '')}" required></div>
+        <div class="field"><label>القسم</label><select class="select" name="Form">${[['scans', 'الفحوصات'], ['laser', 'الليزر'], ['surgery', 'العمليات']].map(([v, l]) => `<option value="${v}" ${b.Form === v ? 'selected' : ''}>${l}</option>`).join('')}</select></div></div>
+        <div class="field"><label>اسم الإجراء</label><input class="input ltr" name="Proc" value="${esc(b.Proc || '')}" placeholder="Upper GI endoscopy"></div>
+        <div class="field"><label>نص التقرير</label><textarea class="textarea ltr" name="Text" rows="5">${esc(b.Text || '')}</textarea></div>`) +
+        `<div class="row" style="justify-content:flex-end;gap:8px"><button type="button" class="btn" data-cancel>إلغاء</button><button class="btn btn-primary">${B.icon('check')}${r ? 'احفظ التعديل' : 'أضف'}</button></div>`;
+      f.querySelector('input,textarea').focus();
+      f.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }
+    $('#ccItemForm').addEventListener('click', (e) => { if (e.target.closest('[data-cancel]')) { $('#ccItemForm').hidden = true; editing = null; } });
+    $('#ccItemForm').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const fd = Object.fromEntries(new FormData(e.target).entries());
+      let title, body;
+      if (kind === 'med') { title = fd.TradeName.trim(); body = { TradeName: title, Category: fd.Category.trim(), DefaultDose: fd.DefaultDose.trim(), Instructions: fd.Instructions.trim() }; }
+      else if (kind === 'rx') {
+        title = fd.Title.trim();
+        const meds = fd.meds.split('\n').map((l) => l.split('|').map((x) => x.trim())).filter((x) => x[0])
+          .map(([name, dose, dur, inst]) => ({ name, dose: dose || '', dur: dur || '', inst: inst || '', eye: '' }));
+        if (!meds.length) { B.toast('اكتب دواء واحد على الأقل', 'warn'); return; }
+        body = { meds };
+      } else { title = fd.Title.trim(); body = { Form: fd.Form, Proc: fd.Proc.trim(), Text: fd.Text }; }
+      if (!title) return;
+      B.run(e.submitter, async () => {
+        if (editing) await B.q(B.db.from('StarterContent').update({ Title: title, Body: body }).eq('ItemID', editing.ItemID));
+        else await B.q(B.db.from('StarterContent').insert({ Specialty: spec(), Kind: kind, Title: title, Body: body, SortOrder: rows.filter((r) => r.Kind === kind).length }));
+        $('#ccItemForm').hidden = true; editing = null;
+        await load();
+      }, 'اتحفظ — ابعته للعيادات من تحت');
+    });
+    $('#ccItems').addEventListener('click', async (e) => {
+      const ed = e.target.closest('[data-edit]'), del = e.target.closest('[data-del]');
+      if (ed) openForm(rows.find((r) => String(r.ItemID) === ed.dataset.edit));
+      if (del) {
+        const r = rows.find((x) => String(x.ItemID) === del.dataset.del);
+        if (!(await B.confirm(`تمسح "${r.Title}" من القايمة الجاهزة؟ العيادات اللي حمّلته قبل كده هيفضل عندها.`, { okText: 'امسح', danger: true }))) return;
+        B.run(null, async () => { await B.q(B.db.from('StarterContent').delete().eq('ItemID', r.ItemID)); await load(); }, 'اتمسح');
+      }
+    });
+    $('#ccNewItem').addEventListener('click', () => openForm(null));
+    $('#ccSpec').addEventListener('change', () => { $('#ccItemForm').hidden = true; load(); });
+    $('#ccKind').addEventListener('click', (e) => {
+      const b = e.target.closest('[data-k]'); if (!b) return;
+      kind = b.dataset.k; B.$$('#ccKind [data-k]').forEach((x) => x.classList.toggle('active', x === b));
+      $('#ccItemForm').hidden = true; render();
+    });
+    const push = (btn, sp) => B.run(btn, async () => {
+      let res;
+      try { res = await B.rpc('owner_push_starter', { p_specialty: sp, p_kinds: ['med', 'rx', 'report'] }); }
+      catch (err) { if (/owner_push_starter|function|schema cache/i.test(String(err.message || err))) throw new Error('شغّل ملف 016_owner_control_center.sql في Supabase الأول'); throw err; }
+      const got = (res || []).filter((r) => r.meds || r.rx || r.reports);
+      $('#ccPushResult').innerHTML = got.length
+        ? `<div class="callout success">${B.icon('check')}<div><b>وصل لـ ${got.length} عيادة:</b><ul class="cc-push-list">${got.map((r) => `<li>${esc(r.name)} — ${[r.meds && r.meds + ' دواء', r.rx && r.rx + ' روشتة', r.reports && r.reports + ' تقرير'].filter(Boolean).join('، ')}</li>`).join('')}</ul></div></div>`
+        : `<div class="callout info">${B.icon('info')}<div>كل العيادات عندها المحتوى ده بالفعل — مفيش حاجة جديدة تتبعت.</div></div>`;
+    });
+    $('#ccPushSpec').addEventListener('click', (e) => push(e.currentTarget, spec()));
+    $('#ccPushAll').addEventListener('click', async (e) => {
+      const btn = e.currentTarget;
+      if (await B.confirm('هيتبعت الناقص من كل التخصصات لكل العيادات. مفيش حاجة هتتمسح.', { okText: 'ابعت' })) push(btn, null);
+    });
+    load();
+  }
+
+  // ---- announcement ----
+  function initAnnounce() {
+    const a = C.announce || {};
+    $('#ccAnnTitle').value = a.title || ''; $('#ccAnnText').value = a.text || '';
+    $('#ccAnnLevel').value = a.level || 'info'; $('#ccAnnUntil').value = a.until || '';
+    const some = Array.isArray(a.tenants) && a.tenants.length;
+    $('#ccAnnWho').value = some ? 'some' : 'all';
+    $('#ccAnnTenants').innerHTML = ccTenants.length ? ccTenants.map((t) => `<label class="cc-tn"><input type="checkbox" value="${t.TenantID}" ${some && a.tenants.map(String).includes(String(t.TenantID)) ? 'checked' : ''}>${esc(t.Name)}</label>`).join('')
+      : '<p class="muted small">مفيش عيادات لسه.</p>';
+    const sync = () => {
+      $('#ccAnnTenants').hidden = $('#ccAnnWho').value !== 'some';
+      const lv = $('#ccAnnLevel').value, t = $('#ccAnnText').value.trim();
+      $('#ccAnnPreview').innerHTML = t ? `<div class="ann-bar ann-${lv}" style="margin:0">${B.icon(lv === 'info' ? 'sparkles' : 'alert')}<div class="ann-text">${$('#ccAnnTitle').value.trim() ? `<b>${esc($('#ccAnnTitle').value.trim())}</b>` : ''}<span>${esc(t)}</span></div></div>`
+        : '<p class="muted small" style="margin:0">اكتب الرسالة عشان تشوف شكلها.</p>';
+    };
+    ['ccAnnTitle', 'ccAnnText', 'ccAnnLevel', 'ccAnnWho'].forEach((id) => $('#' + id).addEventListener('input', sync));
+    $('#ccAnnWho').addEventListener('change', sync);
+    $('#ccAnnSend').addEventListener('click', (e) => {
+      const text = $('#ccAnnText').value.trim();
+      if (!text) { B.toast('اكتب الرسالة الأول', 'warn'); $('#ccAnnText').focus(); return; }
+      const tenants = $('#ccAnnWho').value === 'some' ? B.$$('#ccAnnTenants input:checked').map((x) => Number(x.value)) : [];
+      if ($('#ccAnnWho').value === 'some' && !tenants.length) { B.toast('اختار عيادة واحدة على الأقل', 'warn'); return; }
+      B.run(e.currentTarget, () => saveGlobal({ announce: { id: 'a' + Date.now().toString(36), title: $('#ccAnnTitle').value.trim(), text,
+        level: $('#ccAnnLevel').value, until: $('#ccAnnUntil').value || '', tenants } }, 'اتبعتت الرسالة — هتظهر لكل المستخدمين'));
+    });
+    $('#ccAnnOff').addEventListener('click', (e) => B.run(e.currentTarget, async () => {
+      await saveGlobal({ announce: {} }, 'الرسالة اتشالت من كل العيادات');
+      $('#ccAnnText').value = ''; $('#ccAnnTitle').value = ''; sync();
+    }));
+    sync();
+  }
+
   const initial = location.hash.slice(1);
   const tabs = ['signups', 'monitor', 'patients', 'depts', 'catalog', 'rooms', 'services', 'meds', 'starter', 'users', 'insurance', 'merge', 'reports', 'audit']
-    .concat(CAN_BRAND ? ['brand'] : []).concat(me.IsSuperAdmin ? ['tenants'] : []);
+    .concat(CAN_BRAND ? ['brand'] : []).concat(me.IsSuperAdmin ? ['tenants', 'control'] : []);
   if (CAN_BRAND) { $('#tabBrand').hidden = false; initBrand(); }
   // the system name and the phone app's name / icon belong to the owner only
   if (CAN_BRAND && !me.IsSuperAdmin) {

@@ -2,6 +2,7 @@
   'use strict';
   if (!window.B || !B.db) return;
   const me = await B.boot('reception');
+  const MEDFILE = B.feature('medfile'); // the owner can turn the medical file off
   const C = B.config;
   const $ = B.$, esc = B.esc;
 
@@ -141,7 +142,7 @@
     } else if (state.mode === 'view') {
       a.innerHTML = `<button class="btn" type="button" data-act="close">${B.icon('x')}إغلاق الملف</button>
         <button class="btn btn-dark" type="button" data-act="edit">${B.icon('edit')}تعديل البيانات</button>
-        <button class="btn" type="button" data-act="toFile">${B.icon('clipboard')}الملف الطبي</button>
+        ${MEDFILE ? `<button class="btn" type="button" data-act="toFile">${B.icon('clipboard')}الملف الطبي</button>` : ''}
         <button class="btn btn-primary" type="button" data-act="toTicket">${B.icon('ticket')}قطع تذكرة</button>`;
     } else a.innerHTML = '';
   }
@@ -544,7 +545,7 @@
   // ------------------------------------------------------------------
   async function loadHistory() {
     const p = state.patient;
-    B.run(null, () => B.medfile.render($('#medFile'), p));
+    if (MEDFILE) B.run(null, () => B.medfile.render($('#medFile'), p)); else $('#medFile').innerHTML = '';
     if (!p) { $('#ticketsTable tbody').innerHTML = ''; return; }
     const id = p.PatientID;
     const tickets = await B.q(B.db.from('PatientQueue').select('QueueID,QueueNumber,VisitDate,Department,ServiceType,EyeSide,DoctorName,Price,Status,ArrivedTime').eq('PatientID', id).order('ArrivedTime', { ascending: false }).limit(100));
@@ -727,6 +728,11 @@
     B.modal('searchModal').open();
   });
   // الملفات الطبية: search a patient and land straight on his medical file (all clinics)
+  // the owner can turn the medical file off for this clinic
+  if (!MEDFILE) {
+    $('#btnMedFiles').hidden = true;
+    const t = document.querySelector('[data-tab="history"]'); if (t) t.textContent = 'السجل';
+  }
   $('#btnMedFiles').addEventListener('click', () => {
     if (state.patient && state.mode !== 'new') { switchTab('history'); $('#patientPanel').scrollIntoView({ behavior: 'smooth' }); }
     state.openTo = 'history';
