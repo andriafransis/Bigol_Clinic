@@ -1225,3 +1225,69 @@ body.adm-in-section .adm-hero, body.adm-in-section #adminTabs, body.adm-in-secti
 .sla-prev { position: relative; }
 .sla-mark { position: absolute; inset-inline-start: 8px; bottom: 8px; width: 44px; height: 44px; background: #fff; border-radius: 10px; padding: 3px; box-shadow: 0 4px 10px rgba(0,0,0,.18); }
 .sla-mark img { width: 100%; height: 100%; object-fit: contain; }
+
+/* ---------- Patient medical file (reception) ---------- */
+.mf-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 8px; margin-bottom: 14px; }
+.mf-stat { background: var(--panel-2); border: 1px solid var(--line-2); border-radius: 12px; padding: 10px 12px; display: flex; flex-direction: column; gap: 2px; }
+.mf-stat b { font-size: 20px; font-weight: 800; }
+.mf-stat span { font-size: 12px; color: var(--muted); }
+.mf-stat.wide { grid-column: span 2; }
+.mf-stat.wide b { font-size: 14px; }
+.mf-bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; margin-bottom: 10px; }
+.mf-bar .seg { flex-wrap: wrap; }
+.mf-list { display: flex; flex-direction: column; gap: 8px; }
+.mf-day { font-size: 12px; font-weight: 700; color: var(--muted); margin-top: 8px; padding-inline-start: 4px; }
+.mf-item { display: flex; gap: 12px; padding: 12px 14px; border: 1px solid var(--line-2); border-radius: 12px; background: var(--panel); }
+.mf-item[hidden] { display: none; }
+.mf-ic { flex: none; width: 38px; height: 38px; border-radius: 10px; display: grid; place-items: center; background: var(--iris-50); color: var(--iris-600); }
+.mf-ic svg { width: 20px; height: 20px; }
+.mf-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.mf-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.mf-clip { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; white-space: pre-wrap; }
+.mf-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
+.mf-none { padding: 14px; text-align: center; }
+.mf-tickets { margin-top: 16px; border: 1px solid var(--line-2); border-radius: 12px; overflow: hidden; }
+.mf-tickets > summary { cursor: pointer; padding: 12px 14px; font-weight: 700; }
+@media (max-width: 640px) { .mf-stat.wide { grid-column: 1 / -1; } .mf-item { padding: 10px; } }
+@media (max-width: 640px) {
+  .mf-bar .seg { flex-wrap: nowrap; overflow-x: auto; max-width: 100%; scrollbar-width: none; }
+  .mf-bar .seg button { white-space: nowrap; flex: none; }
+  .mf-bar .select { width: 100% !important; }
+}
+
+/* ---------- Ready content per specialty (admin) ---------- */
+.starter-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 12px; }
+.starter-card { border: 1px solid var(--line-2); border-radius: 14px; padding: 14px; display: flex; flex-direction: column; gap: 10px; background: var(--panel); }
+.starter-head { display: flex; gap: 10px; align-items: center; }
+.starter-head .ic { width: 40px; height: 40px; border-radius: 12px; display: grid; place-items: center; background: var(--iris-50); color: var(--iris-600); flex: none; }
+.starter-head .ic svg { width: 22px; height: 22px; }
+.starter-list { display: flex; flex-direction: column; gap: 6px; }
+.starter-row { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-radius: 10px; background: var(--panel-2); cursor: pointer; min-height: 44px; }
+.starter-row svg { width: 18px; height: 18px; color: var(--muted); }
+.starter-row span:not(.chip) { flex: 1; font-weight: 600; }
+.starter-row.done { opacity: .6; cursor: default; }
+.starter-card > .btn { align-self: stretch; }
+
+/* TV screen opened on a phone (testing / small screens) */
+@media (max-width: 640px) {
+  .page.tv { padding: 0; overflow-x: hidden; }
+  .tv-head { flex-wrap: wrap; gap: 10px; padding: 12px 14px; }
+  .tv-clock { font-size: 22px; }
+  .tv-body { grid-template-columns: minmax(0, 1fr); gap: 12px; padding: 14px; }
+  .tv-windows { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; gap: 10px; padding: 14px 14px 0; }
+  .tv-win-name { font-size: 17px; }
+  .tv-row { font-size: 16px; }
+  .tv-now { padding: 18px; }
+}
+@media (max-width: 640px) {
+  .patient-banner { flex-wrap: wrap; }
+  .patient-banner > .grow { flex: 1 1 0; min-width: 0 !important; }
+  .patient-banner > .btn { width: 100%; }
+  body.adm-in-section #starterMissing, body.adm-in-section #nameMissing { display: none; }
+}
+body.adm-in-section #starterMissing { display: none; }
+/* Queue board on a phone: one column at a time, swipe sideways, snaps into place */
+@media (max-width: 640px) {
+  .flow-board { grid-template-columns: repeat(var(--cols, 6), 84vw); scroll-snap-type: x mandatory; -webkit-overflow-scrolling: touch; margin-inline: -14px; padding-inline: 14px; scroll-padding-inline: 14px; }
+  .flow-col { scroll-snap-align: start; min-height: 200px; }
+}

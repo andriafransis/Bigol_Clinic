@@ -37,6 +37,10 @@
     <div><b>اكتب اسم العيادة أو المركز.</b> البرنامج لسه من غير اسم، فبيظهر "بيجول" في الشاشات والورق المطبوع وعلى الموبايل.</div>
     <button type="button" class="btn btn-primary btn-sm" id="nameMissingGo">اكتب الاسم دلوقتي</button>
   </div>
+  <div class="callout info setup-name" id="starterMissing" hidden>
+    <span data-i="sparkles"></span><div><b>عيادتك لسه مفيهاش أدوية ولا روشتات جاهزة.</b> حمّل المحتوى الجاهز لتخصصك بدوسة واحدة، وعدّل عليه براحتك.</div>
+    <button type="button" class="btn btn-primary btn-sm" data-go-starter>حمّل المحتوى الجاهز</button>
+  </div>
   <section class="adm-hero">
     <div class="adm-hero-top">
       <div>
@@ -74,6 +78,7 @@
       <div class="adm-group-items">
         <button class="active" data-tab="services"><span data-i="receipt"></span><b>الخدمات والأسعار</b><small>الكشف والفحوصات والعمليات</small></button>
         <button data-tab="meds"><span data-i="pill"></span><b>الأدوية</b><small>قائمة الروشتة</small></button>
+        <button data-tab="starter"><span data-i="sparkles"></span><b>المحتوى الجاهز</b><small>أدوية وروشتات وتقارير لتخصصك</small></button>
         <button data-tab="users"><span data-i="key"></span><b>المستخدمون</b><small>الحسابات والصلاحيات</small></button>
         <button data-tab="insurance"><span data-i="building"></span><b>التأمين</b><small>الشركات ونسب التحمل</small></button>
         <button data-tab="depts"><span data-i="stethoscope"></span><b>الأقسام والتخصصات</b><small>عيون، باطنة، جلدية، نسا…</small></button>
@@ -174,7 +179,7 @@
           <input type="hidden" id="catId">
           <div class="grid g-2">
             <div class="field"><label for="catKind">النوع</label><select class="select" id="catKind">
-              <option value="dx">تشخيص</option><option value="scans">فحص / أشعة</option><option value="labs">تحليل</option><option value="surgery">عملية</option><option value="procedure">إجراء / جلسة</option></select></div>
+              <option value="dx">تشخيص</option><option value="scans">فحص / أشعة</option><option value="labs">تحليل</option><option value="laser">ليزر</option><option value="surgery">عملية</option><option value="procedure">إجراء / جلسة</option></select></div>
             <div class="field"><label for="catSpec">التخصص</label><select class="select" id="catSpec"></select></div>
           </div>
           <div class="field"><label for="catEn">الاسم بالإنجليزي<span class="req">*</span></label><input class="input ltr" id="catEn" placeholder="Type 2 diabetes"></div>
@@ -394,8 +399,19 @@
       <div class="panel-foot"><button type="button" class="btn btn-danger" id="medDelete" hidden data-i="trash">حذف</button><button class="btn btn-primary" type="submit" data-i="save">حفظ</button></div>
     </form>
     <div class="panel">
-      <div class="panel-head"><div class="search grow"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg><input class="input" id="medSearch" placeholder="بحث في الأدوية"></div></div>
+      <div class="panel-head"><div class="search grow"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg><input class="input" id="medSearch" placeholder="بحث في الأدوية"></div>
+        <button type="button" class="btn btn-sm" id="medStarterGo" data-i="sparkles">أدوية جاهزة لتخصصك</button></div>
       <div class="panel-body flush"><div class="table-wrap"><table class="table cards" id="medTable"><thead><tr><th>الدواء</th><th>التصنيف</th><th>الجرعة</th><th>التعليمات</th><th></th></tr></thead><tbody></tbody></table></div></div>
+    </div>
+  </section>
+
+  <!-- Starter content per specialty -->
+  <section data-pane="starter" hidden>
+    <div class="panel">
+      <div class="panel-body stack">
+        <p class="muted" style="margin:0">كل تخصص ليه قايمة جاهزة: أدوية شائعة، روشتات جاهزة، قوالب تقارير للفحوصات والعمليات، وخدمات العيادة. اختار اللي عايزه ودوس "حمّل". اللي موجود عندك قبل كده مش بيتكرر، وتقدر تعدّل أو تمسح أي حاجة بعدها.</p>
+        <div id="starterBox" class="starter-grid"></div>
+      </div>
     </div>
   </section>
 

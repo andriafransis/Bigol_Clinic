@@ -16,6 +16,7 @@
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js" defer></script>
   <script src="js/config.js" defer></script>
   <script src="js/core.js" defer></script>
+  <script src="js/medfile.js" defer></script>
   <script src="js/pages/reception.js" defer></script>
 </head>
 <body>
@@ -31,6 +32,7 @@
         <input class="input" id="txtQuickSearch" placeholder="رقم الملف أو الاسم أو الموبايل أو الرقم القومي" autocomplete="off" aria-label="بحث سريع عن مريض">
       </form>
       <button class="btn" id="btnAdvanced" type="button" data-i="list">بحث متقدم</button>
+      <button class="btn" id="btnMedFiles" type="button" data-i="clipboard">الملفات الطبية</button>
       <button class="btn btn-primary" id="btnNewPatient" type="button" data-i="user-plus">مريض جديد</button>
     </div>
   </div>
@@ -47,7 +49,7 @@
             <button role="tab" data-tab="info" class="active" data-i="user">بيانات المريض</button>
             <button role="tab" data-tab="ticket" data-i="ticket">قطع تذكرة</button>
             <button role="tab" data-tab="files" data-i="paperclip">المرفقات</button>
-            <button role="tab" data-tab="history" data-i="clock">السجل</button>
+            <button role="tab" data-tab="history" data-i="clipboard">الملف الطبي</button>
           </div>
         </div>
 
@@ -154,12 +156,13 @@
           </div>
         </div>
 
-        <!-- Tab: history -->
-        <div class="panel-body flush" data-pane="history" hidden>
-          <div class="section-label" style="padding:14px 18px 0">التذاكر والخدمات</div>
-          <div class="table-wrap"><table class="table cards" id="ticketsTable"><thead><tr><th>التاريخ</th><th>الدور</th><th>القسم والخدمة</th><th>العين</th><th>الطبيب</th><th>المبلغ</th><th>الحالة</th></tr></thead><tbody></tbody></table></div>
-          <div class="section-label" style="padding:14px 18px 0">الكشوفات الطبية</div>
-          <div class="table-wrap"><table class="table cards" id="visitsTable"><thead><tr><th>التاريخ</th><th>القسم</th><th>الطبيب</th><th>التشخيص</th></tr></thead><tbody></tbody></table></div>
+        <!-- Tab: medical file (every clinic) -->
+        <div class="panel-body" data-pane="history" hidden>
+          <div id="medFile"></div>
+          <details class="mf-tickets">
+            <summary>التذاكر والمدفوعات</summary>
+            <div class="table-wrap"><table class="table cards" id="ticketsTable"><thead><tr><th>التاريخ</th><th>الدور</th><th>القسم والخدمة</th><th>العين</th><th>الطبيب</th><th>المبلغ</th><th>الحالة</th></tr></thead><tbody></tbody></table></div>
+          </details>
         </div>
       </section>
     </div>
@@ -199,7 +202,7 @@
 
   <!-- Advanced search -->
   <dialog class="modal wide" id="searchModal">
-    <div class="modal-head"><div class="modal-title">بحث متقدم عن ملف مريض</div><button class="btn-icon" data-close aria-label="إغلاق" data-i="x"></button></div>
+    <div class="modal-head"><div class="modal-title" id="searchTitle">بحث متقدم عن ملف مريض</div><button class="btn-icon" data-close aria-label="إغلاق" data-i="x"></button></div>
     <div class="modal-body">
       <form id="advForm" class="grid g-4">
         <div class="field"><label for="sName1">الاسم الأول</label><input class="input" id="sName1"></div>

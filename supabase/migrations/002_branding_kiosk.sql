@@ -76,10 +76,10 @@ create table if not exists public."AppSettings" (
   "UpdatedBy" varchar
 );
 insert into public."AppSettings" ("Id", "Data") values (1, jsonb_build_object(
-  'clinicName', 'مركز حبشي التخصصي للعيون',
-  'clinicNameEn', 'Habashy Eye Center',
+  'clinicName', '',
+  'clinicNameEn', '',
   'systemName', 'بيجول',
-  'systemNameEn', 'Begol Eye System'))
+  'systemNameEn', 'Begol Clinic System'))
 on conflict ("Id") do nothing;
 
 alter table public."AppSettings" enable row level security;

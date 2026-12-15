@@ -71,6 +71,7 @@
     if (tab === 'signups') B.run(null, loadSignups);
     if (tab === 'tenants') B.run(null, loadTenants);
     if (tab === 'rooms') B.run(null, loadRooms);
+    if (tab === 'starter') B.run(null, loadStarter);
     if (tab === 'catalog') { renderSpecGrid(); resetCat(); B.run(null, async () => { await loadCatCounts(); await loadCatalog(); }); }
     if (tab === 'patients' && !ptLoaded) { ptLoaded = true; B.run(null, loadPatients); }
     if (tab === 'reports' && !reportLoaded) { reportLoaded = true; B.run(null, loadReport); }
@@ -237,7 +238,7 @@
       <td data-label="الدواء"><b class="ltr">${esc(m.TradeName)}</b>${m.IsActive === false ? ' <span class="chip">موقوف</span>' : ''}</td>
       <td data-label="التصنيف">${esc(m.Category || '—')}</td><td data-label="الجرعة">${esc(m.DefaultDose || '—')}</td><td data-label="التعليمات">${esc(m.Instructions || '—')}</td>
       <td class="actions"><button class="btn btn-sm" data-edit-med="${m.MedicationID}">${B.icon('edit')}تعديل</button></td></tr>`).join('')
-      : `<tr><td colspan="5"><div class="empty">${B.icon('pill')}<div class="e-title">لا توجد أدوية</div><p>الأدوية المضافة هنا تظهر للأطباء كاقتراحات في الروشتة.</p></div></td></tr>`;
+      : `<tr><td colspan="5"><div class="empty">${B.icon('pill')}<div class="e-title">لا توجد أدوية</div><p>الأدوية المضافة هنا تظهر للأطباء كاقتراحات في الروشتة.</p><button type="button" class="btn btn-primary btn-sm" data-go-starter>${B.icon('sparkles')}حمّل أدوية تخصصك الجاهزة</button></div></td></tr>`;
   }
   $('#medSearch').addEventListener('input', B.debounce(renderMeds, 150));
   function resetMed() { $('#medForm').reset(); $('#medId').value = ''; $('#medActive').checked = true; $('#medFormTitle').textContent = 'دواء جديد'; $('#medDelete').hidden = true; }
@@ -678,7 +679,8 @@
     peds: ['تطعيم'], ent: ['رسم سمع', 'منظار أنف', 'غسيل أذن'], cardio: ['رسم قلب', 'إيكو', 'هولتر'],
     ortho: ['تركيب جبس', 'فك جبس', 'حقن مفصل'], physio: ['جلسة علاج طبيعي'], uro: ['سونار مسالك', 'قسطرة بولية'],
     neuro: ['رسم مخ', 'رسم أعصاب'], chest: ['وظائف تنفس', 'جلسة بخار'], gastro: ['فيبروسكان', 'منظار معدة', 'منظار قولون'],
-    nephro: ['جلسة غسيل كلوي'], psych: ['جلسة علاج نفسي'], nutrition: ['قياس InBody', 'متابعة نظام غذائي'], onco: ['جلسة كيماوي'], rheuma: ['حقن مفصل']
+    nephro: ['جلسة غسيل كلوي'], psych: ['جلسة علاج نفسي'], nutrition: ['قياس InBody', 'متابعة نظام غذائي'], onco: ['جلسة كيماوي'], rheuma: ['حقن مفصل'],
+    general: ['حقنة', 'جلسة بخار', 'غيار على جرح'], internal: ['رسم قلب', 'سونار بطن', 'محاليل'], endocrine: ['قياس سكر', 'متابعة سكر', 'فحص القدم السكري']
   };
   async function seedServices(deptId, row) {
     try {
@@ -706,10 +708,121 @@
   renderDepts();
 
   // ------------------------------------------------------------------
+  // Ready content per specialty (StarterContent, migration 015)
+  // ------------------------------------------------------------------
+  const STARTER_KINDS = [['med', 'الأدوية', 'pill'], ['rx', 'روشتات جاهزة', 'clipboard'], ['report', 'قوالب التقارير', 'file'], ['svc', 'خدمات العيادة', 'receipt']];
+  let starter = { rows: [], specs: [] };
+  const liveDepts = () => depts.filter((d) => !d.hidden);
+  async function loadStarter() {
+    const box = $('#starterBox');
+    const specs = [...new Set(liveDepts().map((d) => d.specialty || 'eye'))];
+    if (!specs.length) { box.innerHTML = `<div class="empty">${B.icon('stethoscope')}<div class="e-title">مفيش عيادات لسه</div><p>ضيف العيادة الأول من "الأقسام والتخصصات".</p></div>`; return; }
+    box.innerHTML = '<div class="skeleton"></div>';
+    let rows;
+    try { rows = await B.q(B.db.from('StarterContent').select('*').in('Specialty', specs).order('SortOrder')); }
+    catch (e) { box.innerHTML = `<div class="callout warn">${B.icon('alert')}<div>المحتوى الجاهز محتاج تحديث قاعدة البيانات: شغّل ملف <b class="ltr">015_specialty_content.sql</b> في Supabase.</div></div>`; return; }
+    const [meds, tpls, svcs] = await Promise.all([
+      B.q(B.db.from('Medications').select('TradeName')).catch(() => []),
+      B.q(B.db.from('DoctorTemplates').select('Kind,Title,Body,OwnerUserID')).catch(() => []),
+      B.q(B.db.from('ClinicServices').select('Category,ServiceName')).catch(() => [])
+    ]);
+    const haveMed = new Set(meds.map((m) => String(m.TradeName).trim().toLowerCase()));
+    const haveTpl = new Set(tpls.map((t) => t.Kind + '|' + t.Title + '|' + ((t.Body && t.Body.Department) || '')));
+    starter = { rows, specs, haveMed, haveTpl, svcs };
+    box.innerHTML = specs.map((sp) => {
+      const of = (k) => rows.filter((r) => r.Specialty === sp && r.Kind === k);
+      const svcNames = svcPlan(sp);
+      const counts = {
+        med: [of('med').length, of('med').filter((r) => !haveMed.has(String(r.Title).trim().toLowerCase())).length],
+        rx: [of('rx').length, of('rx').filter((r) => !haveTpl.has('rx|' + r.Title + '|')).length],
+        report: [reportPlan(sp).length, reportPlan(sp).filter((x) => !haveTpl.has('report|' + x.title + '|' + x.dept)).length],
+        svc: [svcNames.length, svcNames.filter((x) => !svcs.some((v) => v.Category === x.dept && v.ServiceName === x.name)).length]
+      };
+      const allIn = STARTER_KINDS.every(([k]) => !counts[k][1]);
+      return `<article class="starter-card" data-spec="${esc(sp)}">
+        <div class="starter-head"><span class="ic">${B.icon(B.specIcon(sp))}</span><div><b>${esc((SPEC[sp] || {}).label || sp)}</b>
+          <div class="small muted">${allIn ? 'كل المحتوى الجاهز متحمّل عندك' : 'اختار اللي عايز تحمّله'}</div></div></div>
+        <div class="starter-list">${STARTER_KINDS.map(([k, l, ic]) => {
+          const [all, missing] = counts[k];
+          const dis = !missing;
+          return `<label class="starter-row ${dis ? 'done' : ''}"><input type="checkbox" data-k="${k}" ${dis ? 'disabled' : 'checked'}>
+            ${B.icon(ic)}<span>${l}</span><span class="chip">${dis ? (all ? 'موجود' : 'مفيش') : missing + ' جديد'}</span></label>`;
+        }).join('')}</div>
+        ${k_hint(sp)}
+        <button type="button" class="btn btn-primary" data-load-starter="${esc(sp)}" ${allIn ? 'disabled' : ''}>${B.icon('download')}حمّل</button>
+      </article>`;
+    }).join('');
+  }
+  function k_hint(sp) {
+    const units = liveDepts().filter((d) => (d.specialty || 'eye') === sp && d.form !== 'clinic');
+    const want = [...new Set(starter.rows.filter((r) => r.Specialty === sp && r.Kind === 'report').map((r) => r.Body.Form))];
+    const missing = want.filter((f) => !units.some((u) => u.form === f));
+    if (!missing.length) return '';
+    const name = { scans: 'فحوصات', laser: 'ليزر', surgery: 'عمليات' };
+    return `<div class="small muted">قوالب تقارير ${missing.map((f) => name[f]).join(' و')} بتتحمّل لما يبقى عندك قسم ${missing.map((f) => name[f]).join(' أو ')} للتخصص ده.</div>`;
+  }
+  // report templates go to every unit (scans / laser / surgery) of that specialty
+  function reportPlan(sp) {
+    const out = [];
+    starter.rows.filter((r) => r.Specialty === sp && r.Kind === 'report').forEach((r) => {
+      liveDepts().filter((d) => (d.specialty || 'eye') === sp && d.form === r.Body.Form)
+        .forEach((d) => out.push({ title: r.Title, dept: d.id, body: { Department: d.id, Proc: r.Body.Proc || '', Text: r.Body.Text || '' } }));
+    });
+    return out;
+  }
+  function svcPlan(sp) {
+    const out = [];
+    liveDepts().filter((d) => (d.specialty || 'eye') === sp && d.form === 'clinic').forEach((d) => {
+      const label = String((SPEC[sp] || {}).label || '').split(' / ')[0];
+      const has = (w) => (starter.svcs || []).some((v) => v.Category === d.id && String(v.ServiceName).trim().startsWith(w));
+      [['كشف ' + label, 14], ['استشارة', 0], ...(SRV_PRESETS[sp] || []).map((n) => [n, 0])]
+        .filter(([name], i) => !(i === 0 && has('كشف')) && !(i === 1 && has('استشارة')))
+        .forEach(([name, fu]) => out.push({ dept: d.id, name, fu }));
+    });
+    return out;
+  }
+  $('#starterBox').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-load-starter]'); if (!b) return;
+    const sp = b.dataset.loadStarter;
+    const card = b.closest('.starter-card');
+    const want = B.$$('input[data-k]:checked', card).map((i) => i.dataset.k);
+    if (!want.length) { B.toast('اختار حاجة واحدة على الأقل', 'warn'); return; }
+    B.run(b, async () => {
+      const rows = starter.rows.filter((r) => r.Specialty === sp);
+      let n = 0;
+      if (want.includes('med')) {
+        const add = rows.filter((r) => r.Kind === 'med' && !starter.haveMed.has(String(r.Title).trim().toLowerCase()))
+          .map((r) => ({ TradeName: r.Body.TradeName || r.Title, Category: r.Body.Category || null, DefaultDose: r.Body.DefaultDose || null, Instructions: r.Body.Instructions || null, IsActive: true }));
+        if (add.length) { await B.q(B.db.from('Medications').insert(add)); n += add.length; }
+      }
+      if (want.includes('rx')) {
+        const add = rows.filter((r) => r.Kind === 'rx' && !starter.haveTpl.has('rx|' + r.Title + '|'))
+          .map((r) => ({ Kind: 'rx', Title: r.Title, Body: { meds: r.Body.meds || [], Specialty: sp }, OwnerUserID: null }));
+        if (add.length) { await B.q(B.db.from('DoctorTemplates').insert(add)); n += add.length; }
+      }
+      if (want.includes('report')) {
+        const add = reportPlan(sp).filter((x) => !starter.haveTpl.has('report|' + x.title + '|' + x.dept))
+          .map((x) => ({ Kind: 'report', Title: x.title, Body: x.body, OwnerUserID: null }));
+        if (add.length) { await B.q(B.db.from('DoctorTemplates').insert(add)); n += add.length; }
+      }
+      if (want.includes('svc')) {
+        const add = svcPlan(sp).filter((x) => !starter.svcs.some((v) => v.Category === x.dept && v.ServiceName === x.name))
+          .map((x) => ({ Category: x.dept, ServiceName: x.name, IsActive: true, EyeSide: 'عام', Price: 0, PriceSingle: 0, PriceBoth: 0, FollowupPrice: 0, FollowupDays: x.fu }));
+        if (add.length) { await B.q(B.db.from('ClinicServices').insert(add)); n += add.length; }
+      }
+      await loadStarter();
+      if (want.includes('med')) loadMeds().catch(() => {});
+      if (want.includes('svc')) loadServices().catch(() => {});
+      B.toast(n ? `اتحمّل ${n} عنصر لـ ${(SPEC[sp] || {}).label || sp}${want.includes('svc') ? ' — حط أسعار الخدمات من "الخدمات والأسعار"' : ''}` : 'كله موجود عندك قبل كده', 'success');
+    });
+  });
+  document.addEventListener('click', (e) => { if (e.target.closest('[data-go-starter], #medStarterGo')) switchTab('starter'); });
+
+  // ------------------------------------------------------------------
   // Diagnosis & orders catalogs
   // ------------------------------------------------------------------
   let catRows = [], catCounts = {}, catShowAll = false;
-  const KIND_LABEL = { dx: 'التشخيصات', scans: 'الفحوصات والأشعة', labs: 'التحاليل', surgery: 'العمليات', procedure: 'الإجراءات والجلسات' };
+  const KIND_LABEL = { dx: 'التشخيصات', scans: 'الفحوصات والأشعة', labs: 'التحاليل', laser: 'الليزر', surgery: 'العمليات', procedure: 'الإجراءات والجلسات' };
   const specOpts = [['all', 'مشترك لكل العيادات'], ...SPEC_OK];
   const specName = (k) => (specOpts.find(([x]) => x === k) || [k, k])[1];
   $('#catSpec').innerHTML = specOpts.map(([k, l]) => `<option value="${k}">${esc(l)}</option>`).join('');
@@ -1644,11 +1757,11 @@
     // are the isolation updates (009 → 014) installed in Supabase?
     try {
       const st = await B.rpc('begol_setup_status');
-      const miss = [!st.isolation && '009', !st.cleanup && '011', !st.ownName && '013'].filter(Boolean);
+      const miss = [!st.isolation && '009', !st.cleanup && '011', !st.ownName && '013', !st.starter && '015'].filter(Boolean);
       $('#tnSetup').hidden = false;
       $('#tnSetup').className = 'callout ' + (miss.length ? 'warn' : 'success');
-      $('#tnSetup').innerHTML = miss.length ? `ملفات لسه ما اتشغلتش في Supabase: <b>${miss.join('، ')}</b>. من غيرها العيادات ممكن تشوف بيانات بعض.`
-        : `${B.icon('check')} كل عيادة معزولة: بياناتها وجداولها ليها لوحدها (التحديثات لحد 014 متشغلة).`;
+      $('#tnSetup').innerHTML = miss.length ? `ملفات لسه ما اتشغلتش في Supabase: <b>${miss.join('، ')}</b>. ${miss.some((x) => x !== '015') ? 'من غيرها العيادات ممكن تشوف بيانات بعض.' : 'من غيره المحتوى الجاهز لكل تخصص مش هيشتغل.'}`
+        : `${B.icon('check')} كل عيادة معزولة: بياناتها وجداولها ليها لوحدها (التحديثات لحد 015 متشغلة).`;
     } catch (e) {
       $('#tnSetup').hidden = false; $('#tnSetup').className = 'callout warn';
       $('#tnSetup').innerHTML = 'شغّل ملف <b>014_clinic_tables_view.sql</b> في Supabase عشان البرنامج يقدر يتأكد إن العيادات معزولة.';
@@ -1770,6 +1883,12 @@
   }
 
   // First run: no center name yet → ask the owner to write it
+  // empty clinic: offer the ready content of its specialty
+  B.run(null, async () => {
+    const n = await B.q(B.db.from('Medications').select('MedicationID', { count: 'exact', head: true })).catch(() => null);
+    const ownerHome = me.IsSuperAdmin && Number(me.TenantID || 1) === Number(me.HomeTenantID || 1);
+    if (n === 0 && !ownerHome) $('#starterMissing').hidden = false;
+  });
   const checkName = () => { $('#nameMissing').hidden = !CAN_BRAND || !!String(C.clinicName || '').trim(); };
   checkName(); document.addEventListener('begol:settings', checkName);
   $('#nameMissingGo').addEventListener('click', () => {
@@ -1778,7 +1897,7 @@
   });
 
   const initial = location.hash.slice(1);
-  const tabs = ['signups', 'monitor', 'patients', 'depts', 'catalog', 'rooms', 'services', 'meds', 'users', 'insurance', 'merge', 'reports', 'audit']
+  const tabs = ['signups', 'monitor', 'patients', 'depts', 'catalog', 'rooms', 'services', 'meds', 'starter', 'users', 'insurance', 'merge', 'reports', 'audit']
     .concat(CAN_BRAND ? ['brand'] : []).concat(me.IsSuperAdmin ? ['tenants'] : []);
   if (CAN_BRAND) { $('#tabBrand').hidden = false; initBrand(); }
   // the system name and the phone app's name / icon belong to the owner only

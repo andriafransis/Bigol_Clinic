@@ -112,9 +112,10 @@
   B.sysMark = () => String((window.BEGOL_CONFIG || {}).systemMark || '').trim();
   B.mark = function (cls) {
     const c = window.BEGOL_CONFIG;
-    return c && c.logo
-      ? `<img class="brand-logo ${cls || ''}" src="${String(c.logo).replace(/"/g, '')}" alt="">`
-      : B.iris(cls);
+    if (c && c.logo) return `<img class="brand-logo ${cls || ''}" src="${String(c.logo).replace(/"/g, '')}" alt="">`;
+    // no clinic logo: the system mark (the eye drawing only suits eye clinics)
+    const m = B.sysMark();
+    return m ? `<img class="brand-logo ${cls || ''}" src="${m.replace(/"/g, '')}" alt="">` : B.iris(cls);
   };
 
   // ------------------------------------------------------------------
@@ -218,6 +219,16 @@
     cardio: [K_NEW, K_FU, K_BOOK, K('ecg', 'رسم قلب / إيكو', 'رسم قلب أو إيكو بتحويل', 'heart', 'S'), K_RES],
     ortho: [K_NEW, K_FU, K_BOOK, K('cast', 'جبس / غيار', 'تركيب أو فك جبس', 'bone', 'D'), K_RES],
     physio: [K_NEW, K_FU, K_BOOK, K('session', 'جلسة علاج طبيعي', 'جلسة من البرنامج', 'activity', 'S')],
+    uro: [K_NEW, K_FU, K_BOOK, K('scan', 'سونار / منظار', 'سونار مسالك أو منظار بتحويل', 'scan', 'U'), K_RES],
+    gastro: [K_NEW, K_FU, K_BOOK, K('endo', 'مناظير / فيبروسكان', 'منظار أو فيبروسكان بميعاد', 'scan', 'E'), K_RES],
+    neuro: [K_NEW, K_FU, K_BOOK, K('eeg', 'رسم مخ / أعصاب', 'رسم مخ أو رسم أعصاب', 'activity', 'S'), K_RES],
+    chest: [K_NEW, K_FU, K_BOOK, K('pft', 'وظائف تنفس / بخار', 'وظائف تنفس أو جلسة بخار', 'activity', 'S'), K_RES],
+    nephro: [K_NEW, K_FU, K_BOOK, K('dialysis', 'جلسة غسيل', 'جلسة غسيل كلوي', 'droplet', 'D'), K_RES],
+    onco: [K_NEW, K_FU, K_BOOK, K('chemo', 'جلسة علاج', 'جلسة كيماوي أو مناعي', 'droplet', 'C'), K_RES],
+    endocrine: [K_NEW, K_FU, K_BOOK, K('sugar', 'قياس سكر / متابعة', 'قياس سكر أو متابعة', 'droplet', 'S'), K_RES],
+    psych: [K_NEW, K_FU, K_BOOK, K('session', 'جلسة علاج نفسي', 'جلسة بميعاد', 'user', 'S')],
+    nutrition: [K_NEW, K_FU, K_BOOK, K('inbody', 'قياس InBody / متابعة وزن', 'قياس أو متابعة', 'activity', 'S')],
+    rheuma: [K_NEW, K_FU, K_BOOK, K('inject', 'حقن مفصل / جلسة', 'حقن أو جلسة علاج', 'droplet', 'S'), K_RES],
     generic: [K_NEW, K_FU, K_BOOK, K_RES]
   };
   /** Specialty of a single-specialty clinic, else 'generic' (eye-only centers keep the eye set) */

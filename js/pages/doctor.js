@@ -257,7 +257,8 @@
     B.$$('[data-rtpl-form]').forEach((el) => { if (el.dataset.rtplForm === form) { if (el.hasAttribute('data-rtpl')) el.dataset.rtpl = dept; else el.dataset.rtplSave = dept; } });
     if (window.BegolChart && form === 'clinic') window.BegolChart.setProfile(B.dept(dept).specialty || 'eye');
     try { renderTplOptions(); } catch (e) { /* templates not loaded yet */ }
-    $('#btnSave').innerHTML = B.icon('check') + (form === 'surgery' ? 'إنهاء العملية وحفظ التقرير' : 'حفظ الكشف وإنهاء الزيارة');
+    try { fillUnitLists(); } catch (e) { /* lists not loaded yet */ }
+    $('#btnSave').innerHTML = B.icon('check') + ({ surgery: 'إنهاء العملية وحفظ التقرير', laser: 'حفظ الجلسة وإنهاء الزيارة', scans: 'حفظ التقرير وإنهاء الزيارة' }[form] || 'حفظ الكشف وإنهاء الزيارة');
   }
   function currentDept() {
     if (state.editVisit && state.editVisit.Department) return state.editVisit.Department;
@@ -281,19 +282,32 @@
   // ------------------------------------------------------------------
   // Medications
   // ------------------------------------------------------------------
-  // Procedure suggestions: the center's own services (admin) first, then the clinical lists
+  // Procedure suggestions for the unit being worked on (scans / laser / surgery):
+  // the clinic's own priced services for that unit, then the shared catalog of that specialty.
+  let svcRows = [];
+  const UNIT_TYPES = { scans: ['scans', 'procedure'], laser: ['laser'], surgery: ['surgery', 'procedure'] };
+  const UNIT_LIST = { scans: 'svcScans', laser: 'svcLaser', surgery: 'svcSurg' };
+  const UNIT_FALLBACK = { scans: 'scansList', laser: 'lasersList', surgery: 'surgeriesList' };
   async function loadServiceLists() {
-    const svc = await B.q(B.db.from('ClinicServices').select('Category,ServiceName').eq('IsActive', true).order('ServiceName'));
+    svcRows = await B.q(B.db.from('ClinicServices').select('Category,ServiceName').eq('IsActive', true).order('ServiceName'));
+    fillUnitLists();
+  }
+  function fillUnitLists() {
+    const dept = currentDept();
+    const d = B.dept(dept), spec = d.specialty || 'eye';
     const L = window.BEGOL_LISTS || {};
-    const fill = (id, cat, extra) => {
-      const own = svc.filter((x) => cat.includes(x.Category)).map((x) => x.ServiceName);
-      const all = [...new Set([...own, ...(extra || [])])];
-      $('#' + id).innerHTML = all.map((v) => `<option value="${esc(v)}">`).join('');
-    };
-    const byForm = (f) => B.activeDepts().filter((d) => d.form === f).map((d) => d.id);
-    fill('svcScans', byForm('scans'), L.scansList);
-    fill('svcLaser', byForm('laser'), L.lasersList);
-    fill('svcSurg', byForm('surgery'), L.surgeriesList);
+    Object.keys(UNIT_LIST).forEach((form) => {
+      // the units of this clinic that use this form (or the current one)
+      const units = B.activeDepts().filter((x) => x.form === form && (x.specialty || 'eye') === spec).map((x) => x.id);
+      const own = svcRows.filter((x) => units.includes(x.Category) || x.Category === dept).map((x) => x.ServiceName);
+      const cat = orderCat.filter((r) => UNIT_TYPES[form].includes(r.Type) && r.Specialty === spec)
+        .sort((x, y) => UNIT_TYPES[form].indexOf(x.Type) - UNIT_TYPES[form].indexOf(y.Type)).map((r) => r.NameEn + (r.NameAr ? ' | ' + r.NameAr : ''));
+      const extra = cat.length ? [] : (spec === 'eye' ? (L[UNIT_FALLBACK[form]] || []) : []);
+      const all = [...new Set([...own, ...cat, ...extra])];
+      const el = $('#' + UNIT_LIST[form]); if (el) el.innerHTML = all.map((v) => `<option value="${esc(v)}">`).join('');
+      const inp = $('#' + { scans: 'scanType', laser: 'laserType', surgery: 'surgProc' }[form]);
+      if (inp) inp.placeholder = all.length ? String(all[0]).split(' | ')[0] : 'اكتب اسم الإجراء';
+    });
   }
 
   // Bring the ticket's service and eye into the procedure form
@@ -577,6 +591,7 @@
       dx.forEach((r) => { (map[r.Specialty] = map[r.Specialty] || []).push({ n: r.NameEn, code: r.Code, ar: r.NameAr }); });
       if (window.BegolChart && window.BegolChart.setCatalog) window.BegolChart.setCatalog(map);
       orderCat = oc;
+      try { fillUnitLists(); } catch (e) { /* page not ready */ }
     } catch (e) { /* 007 not applied: built-in lists */ }
   })();
   function orderList(type) {

@@ -141,6 +141,7 @@
     } else if (state.mode === 'view') {
       a.innerHTML = `<button class="btn" type="button" data-act="close">${B.icon('x')}إغلاق الملف</button>
         <button class="btn btn-dark" type="button" data-act="edit">${B.icon('edit')}تعديل البيانات</button>
+        <button class="btn" type="button" data-act="toFile">${B.icon('clipboard')}الملف الطبي</button>
         <button class="btn btn-primary" type="button" data-act="toTicket">${B.icon('ticket')}قطع تذكرة</button>`;
     } else a.innerHTML = '';
   }
@@ -175,7 +176,8 @@
     fillForm(p);
     setMode('view');
     onDeptChange(); // services offered depend on cash / insurance
-    switchTab('info');
+    switchTab(state.openTo || 'info');
+    state.openTo = null;
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }
 
@@ -541,12 +543,11 @@
   // History
   // ------------------------------------------------------------------
   async function loadHistory() {
-    const id = state.patient && state.patient.PatientID;
-    if (!id) return;
-    const [tickets, visits] = await Promise.all([
-      B.q(B.db.from('PatientQueue').select('QueueID,QueueNumber,VisitDate,Department,ServiceType,EyeSide,DoctorName,Price,Status,ArrivedTime').eq('PatientID', id).order('ArrivedTime', { ascending: false }).limit(100)),
-      B.q(B.db.from('Visits').select('VisitID,VisitDate,Department,DoctorName,Diagnosis').eq('PatientID', id).order('VisitDate', { ascending: false }).limit(100))
-    ]);
+    const p = state.patient;
+    B.run(null, () => B.medfile.render($('#medFile'), p));
+    if (!p) { $('#ticketsTable tbody').innerHTML = ''; return; }
+    const id = p.PatientID;
+    const tickets = await B.q(B.db.from('PatientQueue').select('QueueID,QueueNumber,VisitDate,Department,ServiceType,EyeSide,DoctorName,Price,Status,ArrivedTime').eq('PatientID', id).order('ArrivedTime', { ascending: false }).limit(100));
     $('#ticketsTable tbody').innerHTML = tickets.length ? tickets.map((t) => `<tr>
       <td data-label="التاريخ">${B.fmtDate(t.VisitDate)}</td>
       <td data-label="الدور"><span class="num">${t.QueueNumber}</span></td>
@@ -556,10 +557,6 @@
       <td data-label="المبلغ"><span class="num">${B.money(t.Price)}</span></td>
       <td data-label="الحالة">${B.statusChip(t.Status)}</td></tr>`).join('')
       : `<tr><td colspan="7"><div class="empty">${B.icon('ticket')}<div class="e-title">لا توجد تذاكر سابقة</div></div></td></tr>`;
-    $('#visitsTable tbody').innerHTML = visits.length ? visits.map((v) => `<tr>
-      <td data-label="التاريخ">${B.fmtDate(v.VisitDate)}</td><td data-label="القسم">${esc(v.Department || '—')}</td>
-      <td data-label="الطبيب">${esc(v.DoctorName || '—')}</td><td data-label="التشخيص">${esc(v.Diagnosis || '—')}</td></tr>`).join('')
-      : `<tr><td colspan="4"><div class="empty">${B.icon('stethoscope')}<div class="e-title">لا توجد كشوفات مسجلة</div></div></td></tr>`;
   }
 
   // ------------------------------------------------------------------
@@ -724,7 +721,19 @@
   // Events
   // ------------------------------------------------------------------
   $('#btnNewPatient').addEventListener('click', newPatient);
-  $('#btnAdvanced').addEventListener('click', () => B.modal('searchModal').open());
+  $('#btnAdvanced').addEventListener('click', () => {
+    state.openTo = null;
+    $('#searchTitle').textContent = 'بحث متقدم عن ملف مريض';
+    B.modal('searchModal').open();
+  });
+  // الملفات الطبية: search a patient and land straight on his medical file (all clinics)
+  $('#btnMedFiles').addEventListener('click', () => {
+    if (state.patient && state.mode !== 'new') { switchTab('history'); $('#patientPanel').scrollIntoView({ behavior: 'smooth' }); }
+    state.openTo = 'history';
+    $('#searchTitle').textContent = 'الملفات الطبية — ابحث عن المريض';
+    B.modal('searchModal').open();
+    setTimeout(() => $('#sName1').focus(), 50);
+  });
   $('#quickSearchForm').addEventListener('submit', (e) => { e.preventDefault(); B.run(null, () => quickSearch($('#txtQuickSearch').value)); });
   $('#advForm').addEventListener('submit', (e) => { e.preventDefault(); B.run($('#btnAdvSearch'), advancedSearch); });
   $('#resultsTable').addEventListener('click', (e) => {
@@ -743,6 +752,7 @@
     else if (act === 'update') updatePatient(b);
     else if (act === 'edit') { setMode('edit'); $('#ar1').focus(); }
     else if (act === 'toTicket') switchTab('ticket');
+    else if (act === 'toFile') switchTab('history');
     else if (act === 'cancel') { if (state.patient) { fillForm(state.patient); setMode('view'); } else { fillForm(null); setMode('idle'); } }
     else if (act === 'close') { state.patient = null; state.appt = null; fillForm(null); setMode('idle'); }
   });
